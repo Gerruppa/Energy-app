@@ -103,15 +103,24 @@ Cała energia wytworzona przez fotowoltaikę: Energia oddana plus autokonsumpcja
 _Avoid_: produkcja jako nazwa Energii oddanej
 
 **Profil godzinowy**:
-Energia pobrana i oddana w PPE godzina po godzinie, z Raportu wartości godzinowych (albo eksportu eLicznika). Godzina jest oznaczona końcem: „1:00” to godzina od północy do pierwszej.
+Energia pobrana i oddana w PPE godzina po godzinie, z Raportu wartości godzinowych albo godzinowego Eksportu eLicznika. Godzina jest oznaczona końcem: „1:00” to godzina od północy do pierwszej.
 _Avoid_: dane godzinowe
+
+**Suma dzienna**:
+Energia pobrana i oddana w PPE za jeden dzień, przed zbilansowaniem i po Zbilansowaniu godzinowym. Pochodzi z dziennego Eksportu eLicznika albo z pełnej doby Profilu godzinowego (oba źródła dają te same liczby). Dzień z samą Sumą dzienną nie ma godzin.
+_Avoid_: dane dzienne, profil dzienny
 
 **Raport wartości godzinowych**:
 Plik xlsx od Tauron Dystrybucji z Profilem godzinowym jednego PPE: dla każdej godziny Energia pobrana i oddana przed zbilansowaniem i po nim. Przy zmianie czasu na zimowy godzina „3:00” występuje dwa razy, druga z flagą „Godz dodat”.
 _Avoid_: eksport, raport godzinowy
 
-**Zaległy Profil godzinowy**:
-Profil godzinowy PPE, którego ostatni pełny dzień (doba z 23, 24 albo 25 godzinami) jest starszy niż 14 dni. Sygnał, żeby pobrać z eLicznika nowy Raport wartości godzinowych i wgrać go do aplikacji.
+**Eksport eLicznika**:
+Plik CSV pobrany z serwisu eLicznik Taurona. Godzinowy (najwyżej jeden miesiąc kalendarzowy) daje Profil godzinowy, dzienny daje Sumy dzienne; oba mają serie „pobór”, „oddanie”, „pobrana po zbilansowaniu” i „oddana po zbilansowaniu”. Plik nie podaje numeru PPE, więc punkt poboru wybiera się przy wgrywaniu.
+_Avoid_: raport CSV
+
+**Zaległe dane z eLicznika**:
+PPE z danymi z eLicznika, którego ostatni dzień z Sumą dzienną (z Eksportu eLicznika albo z pełnej doby Profilu godzinowego) jest starszy niż 14 dni. Sygnał, żeby pobrać nowy Eksport eLicznika i wgrać go do aplikacji.
+_Avoid_: Zaległy Profil godzinowy
 
 **Typowa doba**:
 Średnia Energia pobrana i oddana w każdej godzinie doby, z Profilu godzinowego w Okresie widoku (po Zbilansowaniu godzinowym). Pokazuje, o której panele dają nadwyżkę, a kiedy dom pobiera z sieci.
