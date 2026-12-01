@@ -453,3 +453,51 @@ def test_hourly_report_of_unknown_metering_point_is_rejected(
     (rejected,) = summary.rejected
     assert "punktu poboru, którego nie ma w aplikacji" in rejected.reason
     assert repository.list_hourly_readings(FLAT_PPE) == []
+
+
+ELICZNIK_CSV = FIXTURES / "elicznik_hourly.csv"
+
+
+def elicznik_file(ppe_number: str | None, name: str = "Dane.csv") -> UploadedFile:
+    """Godzinowy Eksport eLicznika z ``tests/fixtures/`` z PPE wybranym na stronie importu."""
+    return UploadedFile(name, ELICZNIK_CSV.read_bytes(), ppe_number=ppe_number)
+
+
+def test_elicznik_export_is_saved_to_the_chosen_metering_point(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    summary = import_files(repository, archive, [elicznik_file(HOME.ppe_number)])
+
+    (imported,) = summary.imported
+    assert imported.kind is DocumentKind.ELICZNIK_EXPORT
+    assert imported.invoice_number == "24.10.2026–25.10.2026"
+    assert imported.ppe_number == HOME.ppe_number
+    assert imported.new_hours == 49
+    readings = repository.list_hourly_readings(HOME.ppe_number)
+    assert len(readings) == 49
+    assert {r.ppe_number for r in readings} == {HOME.ppe_number}
+    assert archive.path(imported.archive_name).read_bytes() == ELICZNIK_CSV.read_bytes()
+
+
+def test_same_elicznik_export_again_is_a_duplicate(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    import_files(repository, archive, [elicznik_file(HOME.ppe_number)])
+
+    summary = import_files(repository, archive, [elicznik_file(HOME.ppe_number, "kopia.csv")])
+
+    assert summary.imported == []
+    assert [d.reason for d in summary.duplicates] == [
+        "Ten sam plik został już wgrany jako Dane.csv."
+    ]
+
+
+def test_elicznik_export_without_chosen_metering_point_is_rejected(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    summary = import_files(repository, archive, [elicznik_file(None)])
+
+    assert summary.imported == []
+    (rejected,) = summary.rejected
+    assert "Wybierz punkt poboru" in rejected.reason
+    assert repository.list_hourly_readings(HOME.ppe_number) == []

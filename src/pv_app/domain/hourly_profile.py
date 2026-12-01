@@ -1,8 +1,11 @@
 """Profil godzinowy: Energia pobrana i oddana w PPE godzina po godzinie."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+
+UNASSIGNED_PPE = ""
+"""Numer PPE odczytu z pliku bez numeru PPE (Eksport eLicznika), zanim użytkownik wybierze PPE."""
 
 
 def day_of_hour(hour_end: datetime) -> date:
@@ -60,9 +63,12 @@ def hours_in_day(day: date) -> int:
 
 @dataclass(frozen=True)
 class HourlyValuesReport:
-    """Raport wartości godzinowych jednego PPE (plik od Tauron Dystrybucji)."""
+    """Profil godzinowy jednego PPE z jednego pliku: Raport wartości godzinowych (xlsx od
+    Tauron Dystrybucji) albo godzinowy Eksport eLicznika (CSV)."""
 
-    ppe_number: str
+    ppe_number: str | None
+    """``None``: plik nie podaje numeru PPE (Eksport eLicznika); PPE wybiera użytkownik
+    (``for_metering_point``), a do tego czasu odczyty mają ``UNASSIGNED_PPE``."""
     readings: tuple[HourlyReading, ...]
     """Godziny od najstarszej; co najmniej jedna."""
 
@@ -78,3 +84,10 @@ class HourlyValuesReport:
     def label(self) -> str:
         """Opis do podsumowania importu i rejestru wgranych plików."""
         return f"{self.first_day:%d.%m.%Y}–{self.last_day:%d.%m.%Y}"
+
+    def for_metering_point(self, ppe_number: str) -> "HourlyValuesReport":
+        """Ten sam Profil przypisany do PPE wybranego przez użytkownika."""
+        return HourlyValuesReport(
+            ppe_number=ppe_number,
+            readings=tuple(replace(r, ppe_number=ppe_number) for r in self.readings),
+        )

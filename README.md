@@ -69,6 +69,7 @@ Przycisk **Wgraj pliki** w pasku bocznym. Można wybrać wiele plików naraz, z 
 | Faktura korygująca (PDF) | jw. | zastępuje korygowaną Fakturę we wszystkich wyliczeniach |
 | Nota obciążeniowa (PDF) | jw. | zmienia Koszt okresu i Saldo (np. Bonifikaty) |
 | Raport wartości godzinowych (xlsx) | serwis eLicznik Tauron Dystrybucji, pobrany ręcznie | Profil godzinowy: pobrane i oddane w każdej godzinie |
+| Eksport eLicznika, godzinowy (CSV) | serwis eLicznik, eksport danych godzinowych (najwyżej miesiąc) | to samo co Raport wartości godzinowych; punkt poboru wybierasz przy pliku |
 
 Obsługiwane są oba układy Faktur Tauron: stary (2022–2025) i nowy. Okres rozliczeniowy może mieć od 1 do 12 miesięcy.
 
@@ -77,6 +78,7 @@ Obsługiwane są oba układy Faktur Tauron: stary (2022–2025) i nowy. Okres ro
 - **Kontrola sum.** Faktura trafia do bazy tylko wtedy, gdy jej liczby się zgadzają: Pozycje faktury dają Wynik rozliczenia, a Magazyn energii na początku + przyrost − odbiór = stan na koniec. Faktura, która nie przejdzie kontroli, jest odrzucona z podanym powodem.
 - **Duplikaty są pomijane:** ten sam plik (po zawartości) i ten sam dokument (po numerze Faktury) nie wejdą drugi raz. Wgrywanie całego folderu jeszcze raz jest więc bezpieczne.
 - **Raport wartości godzinowych** dopisuje godziny do Profilu godzinowego; nowszy raport nadpisuje te same godziny. Raport punktu poboru, którego nie ma w aplikacji, jest odrzucany: najpierw dodaj punkt poboru z Faktury.
+- **Eksport eLicznika (CSV)** nie podaje numeru punktu poboru, więc przy każdym pliku CSV pojawia się lista punktów poboru; na start wybrany jest ten, który ma już dane z eLicznika. Godziny trafiają do Profilu godzinowego wybranego punktu poboru tak jak z Raportu (nowszy plik nadpisuje te same godziny), a przebudowa bazy pamięta ten wybór. Dzienny eksport eLicznika nie jest jeszcze obsługiwany.
 - **Podsumowanie** po imporcie: zaimportowane, duplikaty, odrzucone (każde z przyczyną) i ostrzeżenia parsera.
 - **Archiwum.** Każdy przyjęty plik jest kopiowany do `data/archive/`. Z archiwum aplikacja potrafi odbudować całą bazę, a widok Faktury otwiera z niego oryginalny PDF.
 

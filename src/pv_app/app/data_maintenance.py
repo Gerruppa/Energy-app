@@ -44,7 +44,8 @@ def rebuild(
     Najpierw pliki znane bazie, w kolejności ich wgrania (nowszy Raport wartości godzinowych
     dalej nadpisuje starszy), potem kopie, których baza nie zna (np. odrzucone przy poprzedniej
     przebudowie), od najdawniej zapisanej. Plik znany bazie bez kopii w archiwum jest
-    odrzucony."""
+    odrzucony. Eksport eLicznika wraca do PPE wybranego przy wgrywaniu; kopia nieznana bazie
+    nie ma wybranego PPE, więc jest odrzucana."""
     files: list[UploadedFile] = []
     missing: list[SkippedFile] = []
     known: set[str] = set()
@@ -52,7 +53,10 @@ def rebuild(
         known.add(source_file.archive_name)
         path = archive.path(source_file.archive_name)
         if path.is_file():
-            files.append(UploadedFile(source_file.file_name, path.read_bytes()))
+            # PPE z wpisu pliku: Eksport eLicznika wraca do PPE wybranego przy wgrywaniu.
+            files.append(
+                UploadedFile(source_file.file_name, path.read_bytes(), source_file.ppe_number)
+            )
         else:
             missing.append(SkippedFile(source_file.file_name, MISSING_COPY))
     for name in archive.names():

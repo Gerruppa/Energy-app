@@ -5,7 +5,9 @@ from typing import BinaryIO
 from pv_app.domain.debit_note import check_debit_note
 from pv_app.domain.invoice import Invoice
 from pv_app.domain.invoice_checks import check_totals
+from pv_app.ingest.csv_adapter import is_csv, read_csv
 from pv_app.ingest.debit_note import is_debit_note, parse_debit_note
+from pv_app.ingest.elicznik_export import is_hourly_export, parse_hourly_export
 from pv_app.ingest.hourly_report import is_hourly_report, parse_hourly_report
 from pv_app.ingest.new_layout import is_new_layout, parse_new_layout
 from pv_app.ingest.old_layout import (
@@ -16,14 +18,14 @@ from pv_app.ingest.old_layout import (
 )
 from pv_app.ingest.parse_error import ParseError
 from pv_app.ingest.pdf_adapter import read_pdf
-from pv_app.ingest.raw import RawDocument, SheetRow
+from pv_app.ingest.raw import CsvRow, RawDocument, SheetRow
 from pv_app.ingest.result import ImportResult
 from pv_app.ingest.xlsx_adapter import is_xlsx, read_xlsx
 
 
 def import_file(file: Path | BinaryIO, file_name: str | None = None) -> ImportResult:
-    """Odczytuje plik PDF Faktury Tauron albo Raport wartości godzinowych (xlsx); nic nie
-    zapisuje."""
+    """Odczytuje plik PDF Faktury Tauron, Raport wartości godzinowych (xlsx) albo Eksport
+    eLicznika (CSV); nic nie zapisuje."""
     name = file_name or (file.name if isinstance(file, Path) else "plik")
     if is_xlsx(file):
         try:
@@ -31,6 +33,12 @@ def import_file(file: Path | BinaryIO, file_name: str | None = None) -> ImportRe
         except Exception:
             return ImportResult(file_name=name, rejection="Plik nie jest czytelnym arkuszem xlsx.")
         return import_sheet(rows, name)
+    if is_csv(file):
+        try:
+            csv_rows = read_csv(file)
+        except Exception:
+            return ImportResult(file_name=name, rejection="Plik nie jest czytelnym CSV w UTF-8.")
+        return import_csv(csv_rows, name)
     try:
         document = read_pdf(file)
     except Exception:
@@ -79,6 +87,21 @@ def import_sheet(rows: Sequence[SheetRow], file_name: str = "") -> ImportResult:
         )
     try:
         report, warnings = parse_hourly_report(rows)
+    except ParseError as error:
+        return ImportResult(file_name=file_name, rejection=str(error))
+    return ImportResult(file_name=file_name, hourly_report=report, warnings=tuple(warnings))
+
+
+def import_csv(rows: Sequence[CsvRow], file_name: str = "") -> ImportResult:
+    """Odczytuje godzinowy Eksport eLicznika z wierszy CSV; Profil godzinowy nie ma PPE."""
+    if not is_hourly_export(rows):
+        return ImportResult(
+            file_name=file_name,
+            rejection="Nieobsługiwany plik CSV: aplikacja czyta godzinowy Eksport eLicznika "
+            "(nagłówek „Data; Strefa; Wartość ;Rodzaj;Status;”).",
+        )
+    try:
+        report, warnings = parse_hourly_export(rows)
     except ParseError as error:
         return ImportResult(file_name=file_name, rejection=str(error))
     return ImportResult(file_name=file_name, hourly_report=report, warnings=tuple(warnings))

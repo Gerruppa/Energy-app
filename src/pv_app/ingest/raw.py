@@ -11,6 +11,9 @@ SheetCell = str | float | None
 SheetRow = tuple[SheetCell, ...]
 """Wiersz arkusza xlsx: tekst, liczba (także data jako liczba seryjna Excela) albo pusta komórka."""
 
+CsvRow = tuple[str, ...]
+"""Wiersz pliku CSV: komórki jako tekst, ze spacjami jak w pliku."""
+
 
 @dataclass(frozen=True)
 class RawPage:

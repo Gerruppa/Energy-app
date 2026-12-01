@@ -1,9 +1,12 @@
-"""Strona „Wgraj pliki”: wiele PDF-ów Faktur i Raportów wartości godzinowych (xlsx) naraz →
-podsumowanie i pytanie o nowe PPE."""
+"""Strona „Wgraj pliki”: wiele PDF-ów Faktur, Raportów wartości godzinowych (xlsx)
+i Eksportów eLicznika (CSV, z wyborem PPE) naraz → podsumowanie i pytanie o nowe PPE."""
+
+from collections.abc import Sequence
 
 import streamlit as st
 
 from pv_app.app.batch_import import ImportSummary, UploadedFile, import_files
+from pv_app.domain.metering_point import MeteringPoint
 from pv_app.features.navigation import IMPORTING
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.repository import Repository
@@ -45,19 +48,24 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         )
     st.write(
         "Wybierz jeden lub wiele PDF-ów Faktur Tauron (także korygujących) i Not "
-        "obciążeniowych albo Raport wartości godzinowych (xlsx) od Tauron Dystrybucji. "
-        "Pliki i dokumenty, które już są w aplikacji, zostaną pominięte; godziny z raportu, "
-        "które już są w aplikacji, dostaną wartości z nowszego raportu."
+        "obciążeniowych, Raport wartości godzinowych (xlsx) od Tauron Dystrybucji albo "
+        "godzinowy Eksport eLicznika (CSV). Pliki i dokumenty, które już są w aplikacji, "
+        "zostaną pominięte; godziny, które już są w aplikacji, dostaną wartości z nowszego pliku."
     )
     round_ = st.session_state.setdefault(_UPLOADER_ROUND, 0)
     uploads = st.file_uploader(
-        "Faktury (PDF) i Raporty wartości godzinowych (xlsx)",
-        type=["pdf", "xlsx"],
+        "Faktury (PDF), Raporty wartości godzinowych (xlsx) i Eksporty eLicznika (CSV)",
+        type=["pdf", "xlsx", "csv"],
         accept_multiple_files=True,
         key=f"uploads_{round_}",
     )
+    points = repository.list_metering_points()
+    chosen = _choose_metering_points(repository, points, uploads or [], round_)
     if st.button("Wgraj", type="primary", disabled=not uploads):
-        files = [UploadedFile(u.name, u.getvalue()) for u in uploads or []]
+        files = [
+            UploadedFile(u.name, u.getvalue(), chosen.get(index))
+            for index, u in enumerate(uploads or [])
+        ]
         previous: ImportSummary | None = st.session_state.get(IMPORT_SUMMARY)
         with st.spinner("Odczytuję pliki…"):
             # Faktury czekające na nowy PPE z poprzedniej paczki dołączają do tej.
@@ -74,7 +82,7 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         st.rerun()
     summary = st.session_state.get(IMPORT_SUMMARY)
     if summary is not None:
-        render_summary(summary)
+        render_summary(summary, points)
     waiting = summary.waiting_file_count if summary is not None else 0
     if st.session_state.get(_CONFIRM_LEAVE) and waiting:
         st.warning(
@@ -94,6 +102,42 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         _leave()
 
 
+def _choose_metering_points(
+    repository: Repository, points: Sequence[MeteringPoint], uploads: Sequence[object], round_: int
+) -> dict[int, str]:
+    """Lista PPE przy każdym Eksporcie eLicznika (plik nie ma numeru PPE): indeks pliku →
+    wybrany PPE. Na start PPE, który ma już dane z eLicznika (Profil godzinowy z Raportu albo
+    z Eksportu); gdy żaden albo kilka — pierwszy."""
+    csv_files = [
+        (index, name)
+        for index, upload in enumerate(uploads)
+        if (name := str(getattr(upload, "name", ""))).lower().endswith(".csv")
+    ]
+    if not csv_files:
+        return {}
+    if not points:
+        st.info(
+            "Eksport eLicznika nie podaje punktu poboru, a w aplikacji nie ma jeszcze żadnego. "
+            "Dodaj punkt poboru, wgrywając jego Fakturę, a potem wgraj Eksport eLicznika."
+        )
+        return {}
+    with_data = [i for i, p in enumerate(points) if repository.has_hourly_readings(p.ppe_number)]
+    default = with_data[0] if len(with_data) == 1 else 0
+    names = {p.ppe_number: p.name for p in points}
+    chosen: dict[int, str] = {}
+    for index, name in csv_files:
+        ppe_number = st.selectbox(
+            f"Punkt poboru dla {name}",
+            list(names),
+            index=default,
+            format_func=names.__getitem__,
+            key=f"elicznik_ppe_{round_}_{index}",
+            help="Eksport eLicznika nie podaje numeru punktu poboru: wybierz, czyje to dane.",
+        )
+        chosen[index] = ppe_number
+    return chosen
+
+
 def _leave() -> None:
     for key in (
         IMPORTING,
@@ -106,7 +150,7 @@ def _leave() -> None:
     st.rerun()
 
 
-def render_summary(summary: ImportSummary) -> None:
+def render_summary(summary: ImportSummary, points: Sequence[MeteringPoint] = ()) -> None:
     st.subheader("Podsumowanie")
     waiting = summary.waiting_file_count
     columns = st.columns(4 if waiting else 3)
@@ -135,12 +179,20 @@ def render_summary(summary: ImportSummary) -> None:
         st.error(f"**{skipped.file_name}**: {skipped.reason}")
     for skipped in summary.duplicates:
         st.info(f"**{skipped.file_name}**: {skipped.reason}")
+    names = {p.ppe_number: p.name for p in points}
     for file in summary.imported:
+        target = (
+            ""
+            if file.ppe_number is None
+            else f" do punktu poboru {names.get(file.ppe_number, file.ppe_number)}"
+        )
         details = (
             ""
             if file.new_hours is None
             else f" (nowe godziny: {file.new_hours:,})".replace(",", " ")
         )
-        st.success(f"**{file.file_name}**: {file.kind.value} {file.invoice_number}{details}")
+        st.success(
+            f"**{file.file_name}**: {file.kind.value} {file.invoice_number}{target}{details}"
+        )
         for warning in file.warnings:
             st.warning(f"**{file.file_name}**: {warning}")

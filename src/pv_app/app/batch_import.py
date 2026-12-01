@@ -4,10 +4,12 @@ Plik przechodzi kolejno: duplikat po hashu → odczyt (``ingest``) → duplikat 
 Faktury (Noty obciążeniowej) → PPE znany? Faktura znanego PPE trafia do bazy, a plik do
 archiwum. Raport wartości godzinowych znanego PPE dopisuje godziny do Profilu godzinowego
 (godziny z wcześniejszych raportów dostają nowsze wartości); nieznanego PPE jest odrzucany,
-bo PPE dodaje się z Faktury. Faktury nieznanego PPE czekają w ``NewMeteringPoint``, aż
-użytkownik doda PPE w kreatorze (``add_new_metering_point``). Nota obciążeniowa nie ma danych
-do kreatora, więc Nota nieznanego PPE czeka tylko razem z jego Fakturami z tej samej paczki
-(w dowolnej kolejności plików); inaczej jest odrzucana.
+bo PPE dodaje się z Faktury. Eksport eLicznika nie ma numeru PPE: jego godziny trafiają do
+PPE wybranego przez użytkownika (``UploadedFile.ppe_number``). Faktury nieznanego PPE
+czekają w ``NewMeteringPoint``, aż użytkownik doda PPE w kreatorze
+(``add_new_metering_point``). Nota obciążeniowa nie ma danych do kreatora, więc Nota
+nieznanego PPE czeka tylko razem z jego Fakturami z tej samej paczki (w dowolnej kolejności
+plików); inaczej jest odrzucana.
 """
 
 import hashlib
@@ -30,6 +32,9 @@ from pv_app.storage.repository import Repository, SourceFile
 class UploadedFile:
     name: str
     content: bytes
+    ppe_number: str | None = None
+    """PPE wybrany przez użytkownika dla pliku bez numeru PPE (Eksport eLicznika); plik
+    z numerem PPE (Faktura, Raport wartości godzinowych) go nie używa."""
 
     @cached_property
     def sha256(self) -> str:
@@ -56,7 +61,9 @@ class ImportedFile:
     warnings: tuple[str, ...] = ()
     kind: DocumentKind = DocumentKind.SETTLEMENT_INVOICE
     new_hours: int | None = None
-    """Raport wartości godzinowych: ile godzin Profilu godzinowego przybyło."""
+    """Raport wartości godzinowych, Eksport eLicznika: ile godzin Profilu godzinowego przybyło."""
+    ppe_number: str | None = None
+    """Eksport eLicznika: PPE, do którego trafiły godziny (wybrany przez użytkownika)."""
 
 
 @dataclass(frozen=True)
@@ -256,19 +263,27 @@ class _ImportRun:
     def _add_hourly_report(
         self, file: UploadedFile, report: HourlyValuesReport, warnings: tuple[str, ...]
     ) -> None:
-        if report.ppe_number not in self._known_points:
+        from_elicznik = report.ppe_number is None
+        ppe_number = file.ppe_number if from_elicznik else report.ppe_number
+        if ppe_number is None:
+            self._reject(
+                file,
+                "Eksport eLicznika nie podaje numeru punktu poboru. Wybierz punkt poboru "
+                "przy pliku i wgraj go ponownie.",
+            )
+            return
+        if ppe_number not in self._known_points:
             self._reject(
                 file,
                 "Raport wartości godzinowych dotyczy punktu poboru, którego nie ma w aplikacji. "
                 "Dodaj go najpierw, wgrywając jego Fakturę, a potem wgraj raport ponownie.",
             )
             return
+        report = report.for_metering_point(ppe_number)
         archive_name = self._archive.store(file.name, file.content, file.sha256)
         new_hours = self._repository.add_hourly_readings(
             report.readings,
-            source_file=SourceFile(
-                file.sha256, file.name, archive_name, report.label, report.ppe_number
-            ),
+            source_file=SourceFile(file.sha256, file.name, archive_name, report.label, ppe_number),
         )
         self.summary.imported.append(
             ImportedFile(
@@ -276,8 +291,11 @@ class _ImportRun:
                 report.label,
                 archive_name,
                 warnings,
-                DocumentKind.HOURLY_VALUES_REPORT,
+                DocumentKind.ELICZNIK_EXPORT
+                if from_elicznik
+                else DocumentKind.HOURLY_VALUES_REPORT,
                 new_hours,
+                ppe_number if from_elicznik else None,
             )
         )
 

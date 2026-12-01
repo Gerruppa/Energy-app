@@ -334,4 +334,4 @@ def _render_rebuild(context: FeatureContext, archive: FileArchive) -> None:
         st.rerun()
     summary = st.session_state.get(_REBUILD_SUMMARY)
     if summary is not None:
-        render_summary(summary)
+        render_summary(summary, context.repository.list_metering_points())

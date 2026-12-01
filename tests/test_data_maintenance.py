@@ -17,6 +17,7 @@ from test_batch_import import (
     HALF_YEAR,
     HOME,
     MONTHLY,
+    elicznik_file,
     hourly_report_file,
     read_fixture,
     read_sheet_or_fixture,
@@ -136,3 +137,17 @@ def test_deleted_metering_point_leaves_database_and_archive_and_does_not_come_ba
     assert repository.list_invoices(HOME.ppe_number) == []
     assert repository.list_hourly_readings(HOME.ppe_number) == []
     assert len(repository.list_invoices(FLAT_PPE)) == 1
+
+
+def test_rebuild_puts_elicznik_export_back_into_the_chosen_metering_point(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    flat = replace(HOME, ppe_number=FLAT_PPE, name="Mieszkanie", slug="mieszkanie")
+    repository.add_metering_point(flat)
+    import_files(repository, archive, [elicznik_file(FLAT_PPE)])
+
+    summary = rebuild(repository, archive)
+
+    assert summary.rejected == []
+    assert len(repository.list_hourly_readings(FLAT_PPE)) == 49
+    assert repository.list_hourly_readings(HOME.ppe_number) == []

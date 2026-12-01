@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from pv_app.domain.hourly_profile import HourlyValuesReport
+from pv_app.domain.hourly_profile import HourlyValuesReport, hours_in_day
 from pv_app.domain.invoice import Invoice
 from pv_app.ingest import import_file
 
@@ -69,3 +69,41 @@ def test_balanced_hours_add_up_to_invoices_of_covered_periods(path: Path) -> Non
         exported_ok = _close(exported, invoice.exported_kwh or Decimal())
         assert imported_ok, f"Energia pobrana różni się od Faktury za okres od {period.start}"
         assert exported_ok, f"Energia oddana różni się od Faktury za okres od {period.start}"
+
+
+EXPORTS = sorted(REFERENCES.rglob("*.csv")) if REFERENCES.is_dir() else []
+
+
+def _values(report: HourlyValuesReport) -> dict[tuple[object, bool], tuple[Decimal, ...]]:
+    return {
+        (r.hour_end, r.extra_hour): (
+            r.unbalanced_imported_kwh,
+            r.unbalanced_exported_kwh,
+            r.imported_kwh,
+            r.exported_kwh,
+        )
+        for r in report.readings
+    }
+
+
+@pytest.mark.skipif(not EXPORTS, reason="brak Eksportów eLicznika w References/")
+@pytest.mark.parametrize("path", EXPORTS, ids=lambda p: p.stem)
+def test_hourly_elicznik_export_matches_hourly_values_report(path: Path) -> None:
+    result = import_file(path)
+    if result.hourly_report is None:
+        pytest.skip("dzienny Eksport eLicznika (Sumy dzienne, F4a)")
+    hourly = result.hourly_report
+    days = {r.day for r in hourly.readings}
+    full = [d for d in days if sum(r.day == d for r in hourly.readings) == hours_in_day(d)]
+    assert len(full) == len(days) == (hourly.last_day - hourly.first_day).days + 1, (
+        "eksport nie ma pełnych dób całego okresu"
+    )
+    export = _values(hourly)
+    reports = [_report(p) for p in REPORTS if path.is_relative_to(p.parent)]
+    assert reports, "brak Raportu wartości godzinowych w katalogu nad eksportem"
+    from_reports: dict[tuple[object, bool], tuple[Decimal, ...]] = {}
+    for report in reports:
+        from_reports.update(_values(report))
+    assert export.keys() <= from_reports.keys(), "eksport ma godziny spoza Raportu"
+    differing = [hour for hour, values in export.items() if from_reports[hour] != values]
+    assert not differing, f"godziny z innymi wartościami: {len(differing)}"

@@ -98,5 +98,15 @@ Nie Faktura, tylko Profil godzinowy jednego PPE; czyta go `ingest/xlsx_adapter.p
 - Godzina oznaczona końcem: pierwszy wiersz dnia to `1:00`, `0:00` zamyka poprzedni dzień.
 - Zmiana czasu: w październiku `3:00` występuje dwa razy, druga ma „Godz dodat” = 1; w marcu brakuje `2:00`.
 - kWh z dokładnością do 1 Wh (format `0.000`); w pliku zapisane jako liczby zmiennoprzecinkowe (`0.17299999999999999`), parser zaokrągla do 3 miejsc.
+
+## Godzinowy Eksport eLicznika (CSV, serwis eLicznik)
+
+Też Profil godzinowy, ale bez numeru PPE; czyta go `ingest/csv_adapter.py` (CSV → wiersze tekstu) i `ingest/elicznik_export.py` (wiersze → `HourlyValuesReport` z `ppe_number=None`). PPE wybiera użytkownik na stronie „Wgraj pliki”. Fixture: `tests/fixtures/elicznik_hourly.csv` (wymyślone liczby).
+
+- UTF-8, separator `;`, średnik na końcu wiersza, spacje w komórkach: nagłówek `Data; Strefa; Wartość ;Rodzaj;Status;`, wiersz `RRRR-MM-DD G:00;T1;0,123;pobór [kWh]; licznik; `. Parser wybiera kolumny po nazwach z nagłówka.
+- Każda seria to osobny blok wierszy; kolumna „Rodzaj”: `pobór [kWh]` (ECP), `oddanie [kWh]` (ECO), `pobrana po zbilansowaniu [kWh]` (ECBP), `oddana po zbilansowaniu [kWh]` (ECBO). Godzina bez którejś serii jest pomijana z ostrzeżeniem.
+- Godzina oznaczona końcem: `1:00`…`24:00`, `24:00` to `0:00` następnego dnia. Przy zmianie czasu na zimowy `3:00` występuje dwa razy w każdej serii; drugi raz to dodatkowa godzina.
+- kWh z przecinkiem dziesiętnym, 3 miejsca po przecinku.
+- Dzienny eksport (`Data; Wartość ;Rodzaj;`) jest na razie odrzucany (#23).
 - Faktura rozlicza ilości po Zbilansowaniu godzinowym (ECBP, ECBO); ilości przed zbilansowaniem są wyraźnie wyższe.
 - Teksty (PPE, „0”/„1” w „Godz dodat”) leżą we wspólnej tabeli tekstów skoroszytu.

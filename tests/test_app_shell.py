@@ -110,6 +110,43 @@ def test_import_page_accepts_many_files_and_summarises_rejected_ones(app: AppTes
     ]
 
 
+def test_import_page_assigns_elicznik_export_to_the_chosen_metering_point(
+    app: AppTest,
+) -> None:
+    flat = replace(HOME, ppe_number="590000000000000002", name="Mieszkanie", slug="mieszkanie")
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.add_metering_point(flat)
+    # Mieszkanie ma już dane z eLicznika, więc lista PPE przy CSV podpowiada właśnie je.
+    repo.add_hourly_readings(
+        [replace(r, ppe_number=flat.ppe_number) for r in days(date(2026, 9, 1), date(2026, 9, 1))]
+    )
+    repo.close()
+    app.run()
+    next(b for b in app.sidebar.button if b.label == "Wgraj pliki").click().run()
+
+    csv = (FIXTURES / "elicznik_hourly.csv").read_bytes()
+    app.file_uploader[0].set_value([("Dane.csv", csv, "text/csv")]).run()
+
+    (choice,) = app.selectbox
+    assert choice.options == ["Dom", "Mieszkanie"]
+    assert choice.value == flat.ppe_number
+    choice.set_value(HOME.ppe_number).run()
+    next(b for b in app.button if b.label == "Wgraj").click().run()
+
+    assert not app.exception
+    metrics = {m.label: m.value for m in app.metric}
+    assert metrics == {"Zaimportowane": "1", "Duplikaty": "0", "Odrzucone": "0"}
+    assert [s.value for s in app.success] == [
+        "**Dane.csv**: Eksport eLicznika 24.10.2026–25.10.2026 do punktu poboru Dom "
+        "(nowe godziny: 49)"
+    ]
+    repo = SqliteRepository(database_path())
+    assert len(repo.list_hourly_readings(HOME.ppe_number)) == 49
+    assert len(repo.list_hourly_readings(flat.ppe_number)) == 24
+    repo.close()
+
+
 def _home_with_october_invoice() -> None:
     invoice = import_document(
         RawDocument.from_json(FIXTURES / "new_layout_net_metering_monthly.json")
