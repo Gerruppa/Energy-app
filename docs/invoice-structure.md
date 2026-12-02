@@ -99,7 +99,7 @@ Nie Faktura, tylko Profil godzinowy jednego PPE; czyta go `ingest/xlsx_adapter.p
 - Zmiana czasu: w październiku `3:00` występuje dwa razy, druga ma „Godz dodat” = 1; w marcu brakuje `2:00`.
 - kWh z dokładnością do 1 Wh (format `0.000`); w pliku zapisane jako liczby zmiennoprzecinkowe (`0.17299999999999999`), parser zaokrągla do 3 miejsc.
 
-## Godzinowy Eksport eLicznika (CSV, serwis eLicznik)
+## Eksport eLicznika (CSV, serwis eLicznik): godzinowy i dzienny
 
 Też Profil godzinowy, ale bez numeru PPE; czyta go `ingest/csv_adapter.py` (CSV → wiersze tekstu) i `ingest/elicznik_export.py` (wiersze → `HourlyValuesReport` z `ppe_number=None`). PPE wybiera użytkownik na stronie „Wgraj pliki”. Fixture: `tests/fixtures/elicznik_hourly.csv` (wymyślone liczby).
 
@@ -107,6 +107,6 @@ Też Profil godzinowy, ale bez numeru PPE; czyta go `ingest/csv_adapter.py` (CSV
 - Każda seria to osobny blok wierszy; kolumna „Rodzaj”: `pobór [kWh]` (ECP), `oddanie [kWh]` (ECO), `pobrana po zbilansowaniu [kWh]` (ECBP), `oddana po zbilansowaniu [kWh]` (ECBO). Godzina bez którejś serii jest pomijana z ostrzeżeniem.
 - Godzina oznaczona końcem: `1:00`…`24:00`, `24:00` to `0:00` następnego dnia. Przy zmianie czasu na zimowy `3:00` występuje dwa razy w każdej serii; drugi raz to dodatkowa godzina.
 - kWh z przecinkiem dziesiętnym, 3 miejsca po przecinku.
-- Dzienny eksport (`Data; Wartość ;Rodzaj;`) jest na razie odrzucany (#23).
+- Dzienny eksport: nagłówek `Data; Wartość ;Rodzaj;`, wiersz `RRRR-MM-DD;12,345;pobór [kWh];`, te same 4 serie. Parser (`parse_daily_export` w `ingest/elicznik_export.py`) daje Sumy dzienne (`DailyExport` bez PPE); dzień bez którejś serii jest pomijany z ostrzeżeniem, dzień powtórzony w serii odrzuca plik. Lokalnie: styczniowy dzienny eksport równy sumom dób Raportu wartości godzinowych co do 1 Wh. Fixture: `tests/fixtures/elicznik_daily.csv`.
 - Faktura rozlicza ilości po Zbilansowaniu godzinowym (ECBP, ECBO); ilości przed zbilansowaniem są wyraźnie wyższe.
 - Teksty (PPE, „0”/„1” w „Godz dodat”) leżą we wspólnej tabeli tekstów skoroszytu.

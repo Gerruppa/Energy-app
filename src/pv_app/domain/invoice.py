@@ -40,7 +40,8 @@ class DocumentKind(StrEnum):
     HOURLY_VALUES_REPORT = "Raport wartości godzinowych"
     """Nie Faktura: plik z Profilem godzinowym, wymieniany w podsumowaniu importu."""
     ELICZNIK_EXPORT = "Eksport eLicznika"
-    """Nie Faktura: godzinowy CSV z eLicznika z Profilem godzinowym, bez numeru PPE."""
+    """Nie Faktura: CSV z eLicznika z Profilem godzinowym (godzinowy) albo Sumami dziennymi
+    (dzienny), bez numeru PPE."""
 
 
 class Layout(StrEnum):

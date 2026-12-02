@@ -1,0 +1,13 @@
+Data; Wartość ;Rodzaj;
+2026-01-01;11,101;pobór [kWh];
+2026-01-02;12,102;pobór [kWh];
+2026-01-03;13,103;pobór [kWh];
+2026-01-01;21,201;oddanie [kWh];
+2026-01-02;22,202;oddanie [kWh];
+2026-01-03;23,203;oddanie [kWh];
+2026-01-01;31,301;pobrana po zbilansowaniu [kWh];
+2026-01-02;32,302;pobrana po zbilansowaniu [kWh];
+2026-01-03;33,303;pobrana po zbilansowaniu [kWh];
+2026-01-01;41,401;oddana po zbilansowaniu [kWh];
+2026-01-02;42,402;oddana po zbilansowaniu [kWh];
+2026-01-03;43,403;oddana po zbilansowaniu [kWh];

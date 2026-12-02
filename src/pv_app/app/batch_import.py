@@ -4,8 +4,9 @@ Plik przechodzi kolejno: duplikat po hashu → odczyt (``ingest``) → duplikat 
 Faktury (Noty obciążeniowej) → PPE znany? Faktura znanego PPE trafia do bazy, a plik do
 archiwum. Raport wartości godzinowych znanego PPE dopisuje godziny do Profilu godzinowego
 (godziny z wcześniejszych raportów dostają nowsze wartości); nieznanego PPE jest odrzucany,
-bo PPE dodaje się z Faktury. Eksport eLicznika nie ma numeru PPE: jego godziny trafiają do
-PPE wybranego przez użytkownika (``UploadedFile.ppe_number``). Faktury nieznanego PPE
+bo PPE dodaje się z Faktury. Eksport eLicznika nie ma numeru PPE: jego godziny (eksport
+godzinowy) albo Sumy dzienne (dzienny; nowszy plik nadpisuje ten sam dzień) trafiają do PPE
+wybranego przez użytkownika (``UploadedFile.ppe_number``). Faktury nieznanego PPE
 czekają w ``NewMeteringPoint``, aż użytkownik doda PPE w kreatorze
 (``add_new_metering_point``). Nota obciążeniowa nie ma danych do kreatora, więc Nota
 nieznanego PPE czeka tylko razem z jego Fakturami z tej samej paczki (w dowolnej kolejności
@@ -19,6 +20,7 @@ from functools import cached_property
 from io import BytesIO
 
 from pv_app.app.wizard import create_metering_point_from_invoice
+from pv_app.domain.daily_total import DailyExport
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyValuesReport
 from pv_app.domain.invoice import DocumentKind, Invoice
@@ -56,14 +58,18 @@ def _already_read(result: ImportResult) -> Reader:
 class ImportedFile:
     file_name: str
     invoice_number: str
-    """Numer Faktury albo Noty obciążeniowej; dla Raportu wartości godzinowych zakres dni."""
+    """Numer Faktury albo Noty obciążeniowej; dla Raportu wartości godzinowych i Eksportu
+    eLicznika zakres dni."""
     archive_name: str
     warnings: tuple[str, ...] = ()
     kind: DocumentKind = DocumentKind.SETTLEMENT_INVOICE
     new_hours: int | None = None
     """Raport wartości godzinowych, Eksport eLicznika: ile godzin Profilu godzinowego przybyło."""
     ppe_number: str | None = None
-    """Eksport eLicznika: PPE, do którego trafiły godziny (wybrany przez użytkownika)."""
+    """Eksport eLicznika: PPE, do którego trafiły godziny albo Sumy dzienne (wybrany przez
+    użytkownika)."""
+    new_days: int | None = None
+    """Dzienny Eksport eLicznika: ile dni z Sumą dzienną przybyło."""
 
 
 @dataclass(frozen=True)
@@ -168,6 +174,9 @@ class _ImportRun:
         if result.hourly_report is not None:
             self._add_hourly_report(file, result.hourly_report, result.warnings)
             return
+        if result.daily_export is not None:
+            self._add_daily_export(file, result.daily_export, result.warnings)
+            return
         if result.invoice is None and result.debit_note is None:
             self._reject(file, result.rejection or "Nie udało się odczytać Faktury.")
             return
@@ -260,24 +269,56 @@ class _ImportRun:
             )
         )
 
-    def _add_hourly_report(
-        self, file: UploadedFile, report: HourlyValuesReport, warnings: tuple[str, ...]
-    ) -> None:
-        from_elicznik = report.ppe_number is None
-        ppe_number = file.ppe_number if from_elicznik else report.ppe_number
+    def _metering_point_of(self, file: UploadedFile, ppe_number: str | None) -> str | None:
+        """PPE z pliku albo, gdy plik go nie podaje (Eksport eLicznika), wybrany przez
+        użytkownika; ``None`` (plik odrzucony), gdy go brak albo nie ma go w aplikacji."""
+        ppe_number = ppe_number or file.ppe_number
         if ppe_number is None:
             self._reject(
                 file,
                 "Eksport eLicznika nie podaje numeru punktu poboru. Wybierz punkt poboru "
                 "przy pliku i wgraj go ponownie.",
             )
-            return
+            return None
         if ppe_number not in self._known_points:
             self._reject(
                 file,
-                "Raport wartości godzinowych dotyczy punktu poboru, którego nie ma w aplikacji. "
-                "Dodaj go najpierw, wgrywając jego Fakturę, a potem wgraj raport ponownie.",
+                "Plik dotyczy punktu poboru, którego nie ma w aplikacji. Dodaj go najpierw, "
+                "wgrywając jego Fakturę, a potem wgraj plik ponownie.",
             )
+            return None
+        return ppe_number
+
+    def _add_daily_export(
+        self, file: UploadedFile, export: DailyExport, warnings: tuple[str, ...]
+    ) -> None:
+        ppe_number = self._metering_point_of(file, export.ppe_number)
+        if ppe_number is None:
+            return
+        export = export.for_metering_point(ppe_number)
+        archive_name = self._archive.store(file.name, file.content, file.sha256)
+        new_days = self._repository.add_daily_totals(
+            export.totals,
+            source_file=SourceFile(file.sha256, file.name, archive_name, export.label, ppe_number),
+        )
+        self.summary.imported.append(
+            ImportedFile(
+                file.name,
+                export.label,
+                archive_name,
+                warnings,
+                DocumentKind.ELICZNIK_EXPORT,
+                ppe_number=ppe_number,
+                new_days=new_days,
+            )
+        )
+
+    def _add_hourly_report(
+        self, file: UploadedFile, report: HourlyValuesReport, warnings: tuple[str, ...]
+    ) -> None:
+        from_elicznik = report.ppe_number is None
+        ppe_number = self._metering_point_of(file, report.ppe_number)
+        if ppe_number is None:
             return
         report = report.for_metering_point(ppe_number)
         archive_name = self._archive.store(file.name, file.content, file.sha256)

@@ -7,7 +7,12 @@ from pv_app.domain.invoice import Invoice
 from pv_app.domain.invoice_checks import check_totals
 from pv_app.ingest.csv_adapter import is_csv, read_csv
 from pv_app.ingest.debit_note import is_debit_note, parse_debit_note
-from pv_app.ingest.elicznik_export import is_hourly_export, parse_hourly_export
+from pv_app.ingest.elicznik_export import (
+    is_daily_export,
+    is_hourly_export,
+    parse_daily_export,
+    parse_hourly_export,
+)
 from pv_app.ingest.hourly_report import is_hourly_report, parse_hourly_report
 from pv_app.ingest.new_layout import is_new_layout, parse_new_layout
 from pv_app.ingest.old_layout import (
@@ -93,12 +98,20 @@ def import_sheet(rows: Sequence[SheetRow], file_name: str = "") -> ImportResult:
 
 
 def import_csv(rows: Sequence[CsvRow], file_name: str = "") -> ImportResult:
-    """Odczytuje godzinowy Eksport eLicznika z wierszy CSV; Profil godzinowy nie ma PPE."""
+    """Odczytuje Eksport eLicznika z wierszy CSV: godzinowy daje Profil godzinowy, dzienny
+    Sumy dzienne; żaden nie ma PPE."""
+    if is_daily_export(rows):
+        try:
+            daily, warnings = parse_daily_export(rows)
+        except ParseError as error:
+            return ImportResult(file_name=file_name, rejection=str(error))
+        return ImportResult(file_name=file_name, daily_export=daily, warnings=tuple(warnings))
     if not is_hourly_export(rows):
         return ImportResult(
             file_name=file_name,
             rejection="Nieobsługiwany plik CSV: aplikacja czyta godzinowy Eksport eLicznika "
-            "(nagłówek „Data; Strefa; Wartość ;Rodzaj;Status;”).",
+            "(nagłówek „Data; Strefa; Wartość ;Rodzaj;Status;”) i dzienny (nagłówek "
+            "„Data; Wartość ;Rodzaj;”).",
         )
     try:
         report, warnings = parse_hourly_export(rows)

@@ -2,6 +2,7 @@
 w pamięci i prawdziwym archiwum w katalogu tymczasowym; pliki to zrzuty wierszy z fixture'ów."""
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import pytest
 
 from pv_app.app.batch_import import UploadedFile, import_files
 from pv_app.app.data_maintenance import delete_invoice, delete_metering_point, rebuild
+from pv_app.domain.invoice import DateRange
 from pv_app.ingest import ImportResult
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.in_memory import InMemoryRepository
@@ -17,6 +19,7 @@ from test_batch_import import (
     HALF_YEAR,
     HOME,
     MONTHLY,
+    elicznik_daily_file,
     elicznik_file,
     hourly_report_file,
     read_fixture,
@@ -151,3 +154,18 @@ def test_rebuild_puts_elicznik_export_back_into_the_chosen_metering_point(
     assert summary.rejected == []
     assert len(repository.list_hourly_readings(FLAT_PPE)) == 49
     assert repository.list_hourly_readings(HOME.ppe_number) == []
+
+
+def test_rebuild_puts_daily_elicznik_export_back_into_the_chosen_metering_point(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    flat = replace(HOME, ppe_number=FLAT_PPE, name="Mieszkanie", slug="mieszkanie")
+    repository.add_metering_point(flat)
+    import_files(repository, archive, [elicznik_daily_file(FLAT_PPE)])
+
+    summary = rebuild(repository, archive)
+
+    assert summary.rejected == []
+    january = DateRange(date(2026, 1, 1), date(2026, 1, 31))
+    assert len(repository.list_daily_totals(FLAT_PPE, january)) == 3
+    assert not repository.has_daily_totals(HOME.ppe_number)

@@ -11,6 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 from factories import days, forecast, invoice_for
 from pv_app.app.settings import TODAY_ENV, database_path
+from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.invoice import DateRange
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.domain.view_period import ViewPeriodKind
@@ -144,6 +145,38 @@ def test_import_page_assigns_elicznik_export_to_the_chosen_metering_point(
     repo = SqliteRepository(database_path())
     assert len(repo.list_hourly_readings(HOME.ppe_number)) == 49
     assert len(repo.list_hourly_readings(flat.ppe_number)) == 24
+    repo.close()
+
+
+def test_import_page_saves_daily_elicznik_export_to_the_metering_point_with_daily_totals(
+    app: AppTest,
+) -> None:
+    flat = replace(HOME, ppe_number="590000000000000002", name="Mieszkanie", slug="mieszkanie")
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.add_metering_point(flat)
+    # Mieszkanie ma już Sumę dzienną, więc lista PPE przy CSV podpowiada właśnie je.
+    zero = Decimal("0")
+    repo.add_daily_totals([DailyTotal(flat.ppe_number, date(2025, 12, 31), zero, zero, zero, zero)])
+    repo.close()
+    app.run()
+    next(b for b in app.sidebar.button if b.label == "Wgraj pliki").click().run()
+
+    csv = (FIXTURES / "elicznik_daily.csv").read_bytes()
+    app.file_uploader[0].set_value([("Dzienne.csv", csv, "text/csv")]).run()
+
+    (choice,) = app.selectbox
+    assert choice.value == flat.ppe_number
+    next(b for b in app.button if b.label == "Wgraj").click().run()
+
+    assert not app.exception
+    assert [s.value for s in app.success] == [
+        "**Dzienne.csv**: Eksport eLicznika 01.01.2026–03.01.2026 do punktu poboru Mieszkanie "
+        "(nowe dni: 3)"
+    ]
+    repo = SqliteRepository(database_path())
+    january = DateRange(date(2025, 12, 1), date(2026, 1, 31))
+    assert len(repo.list_daily_totals(flat.ppe_number, january)) == 4
     repo.close()
 
 

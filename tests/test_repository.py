@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange, Invoice
@@ -385,6 +386,7 @@ def test_source_files_saved_before_they_knew_their_metering_point_get_it_on_migr
     old = sqlite3.connect(path)
     with old:
         old.execute("ALTER TABLE source_file DROP COLUMN ppe_number")
+        old.execute("DROP TABLE daily_total")
         old.execute("PRAGMA user_version = 5")
         for number, sha in ((invoice.number, "ab"), ("01.10.2025 – 31.10.2025", "cd")):
             old.execute(
@@ -412,3 +414,101 @@ def test_hourly_profile_days_span_first_to_last_day_of_the_metering_point(
     assert repository.hourly_profile_days(HOME.ppe_number) == DateRange(
         date(2025, 10, 1), date(2025, 10, 26)
     )
+
+
+def daily(day: int, imported: str, *, ppe: str = HOME.ppe_number) -> DailyTotal:
+    """Suma dzienna z dziennego Eksportu eLicznika, październik 2025."""
+    return DailyTotal(
+        ppe_number=ppe,
+        day=date(2025, 10, day),
+        imported_kwh=Decimal(imported),
+        exported_kwh=Decimal("7.5"),
+        unbalanced_imported_kwh=Decimal(imported) + 1,
+        unbalanced_exported_kwh=Decimal("8.5"),
+    )
+
+
+OCTOBER_2025 = DateRange(date(2025, 10, 1), date(2025, 10, 31))
+
+
+def test_daily_totals_come_back_in_the_date_range(repository: Repository) -> None:
+    first, second, third = daily(1, "1.1"), daily(2, "2.2"), daily(3, "3.3")
+    other = daily(2, "9.9", ppe="590000000000000002")
+
+    added = repository.add_daily_totals([third, first, second, other])
+
+    assert added == 4
+    assert repository.list_daily_totals(
+        HOME.ppe_number, DateRange(date(2025, 10, 2), date(2025, 10, 3))
+    ) == [second, third]
+    assert repository.has_daily_totals(HOME.ppe_number)
+    assert not repository.has_daily_totals("590000000000000003")
+
+
+def test_newer_export_replaces_values_of_the_same_day(repository: Repository) -> None:
+    repository.add_daily_totals([daily(1, "1.1"), daily(2, "2.2")])
+
+    added = repository.add_daily_totals([daily(2, "2.5"), daily(3, "3.3")])
+
+    assert added == 1
+    assert [
+        t.imported_kwh for t in repository.list_daily_totals(HOME.ppe_number, OCTOBER_2025)
+    ] == [
+        Decimal("1.1"),
+        Decimal("2.5"),
+        Decimal("3.3"),
+    ]
+
+
+def full_day(day: int, imported: str) -> list[HourlyReading]:
+    """Pełna doba (24 godziny) Profilu godzinowego; ``imported`` w każdej godzinie."""
+    return [hour(day, h, imported) for h in range(1, 24)] + [
+        replace(hour(day, 0, imported), hour_end=datetime(2025, 10, day + 1, 0))
+    ]
+
+
+def test_full_day_of_hourly_profile_wins_over_daily_total_and_partial_day_does_not(
+    repository: Repository,
+) -> None:
+    repository.add_daily_totals([daily(1, "1.1"), daily(2, "2.2"), daily(3, "3.3")])
+    repository.add_hourly_readings(full_day(2, "0.5") + full_day(4, "0.25") + [hour(3, 1, "0.1")])
+
+    totals = repository.list_daily_totals(HOME.ppe_number, OCTOBER_2025)
+
+    assert [(t.day.day, t.imported_kwh, t.has_hours) for t in totals] == [
+        (1, Decimal("1.1"), False),
+        (2, Decimal("12.0"), True),
+        (3, Decimal("3.3"), False),
+        (4, Decimal("6.00"), True),
+    ]
+    assert totals[1].exported_kwh == Decimal("30.00")
+    assert totals[1].unbalanced_exported_kwh == Decimal("36.0")
+
+
+def test_daily_totals_go_with_cleared_documents_and_deleted_metering_point(
+    repository: Repository,
+) -> None:
+    repository.add_daily_totals([daily(1, "1.1"), daily(1, "9.9", ppe="590000000000000002")])
+
+    repository.delete_metering_point(HOME.ppe_number)
+
+    assert not repository.has_daily_totals(HOME.ppe_number)
+    assert repository.has_daily_totals("590000000000000002")
+
+    repository.clear_documents()
+
+    assert not repository.has_daily_totals("590000000000000002")
+
+
+def test_day_with_extra_hour_is_full_at_25_hours_and_partial_day_alone_has_no_total(
+    repository: Repository,
+) -> None:
+    # 26.10.2025: zmiana czasu na zimowy, 25 godzin z podwójną 3:00.
+    hours = full_day(26, "0.5") + [hour(26, 3, "0.5", extra=True), hour(27, 1, "0.1")]
+    repository.add_hourly_readings(hours)
+
+    totals = repository.list_daily_totals(HOME.ppe_number, OCTOBER_2025)
+
+    assert [(t.day.day, t.imported_kwh, t.has_hours) for t in totals] == [
+        (26, Decimal("12.5"), True)
+    ]

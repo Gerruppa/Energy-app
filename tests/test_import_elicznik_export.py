@@ -76,8 +76,8 @@ def test_hour_missing_one_of_the_series_is_skipped_with_warning() -> None:
     assert result.warnings == ("Pominięto godziny bez którejś z 4 serii: 1.",)
 
 
-def test_daily_or_unknown_csv_is_rejected() -> None:
-    rows = [("Data", " Wartość ", "Rodzaj", ""), ("2026-01-01", "0,100", "pobór [kWh]", "")]
+def test_unknown_csv_is_rejected() -> None:
+    rows = [("Data", " Kwota ", ""), ("2026-01-01", "0,100", "")]
 
     result = import_csv(rows, "Dane.csv")
 

@@ -106,7 +106,7 @@ Otwarte pytania:
 
 ## F4a. Eksport eLicznika (CSV, godzinowy i dzienny)
 
-**Status:** w trakcie. Zrobione (XII 2026): #22 godzinowy CSV z wyborem PPE na stronie „Wgraj pliki” (domyślnie PPE z danymi z eLicznika), zapis do Profilu godzinowego jak Raport xlsx, przebudowa bazy pamięta wybrany PPE; lokalny test: październikowy eksport zgadza się z Raportem godzina po godzinie. Zostało: #23 Sumy dzienne z dziennego CSV (do tego czasu dzienny CSV jest odrzucany), #24 Sumy dzienne w widokach i Zaległe dane z eLicznika.
+**Status:** w trakcie. Zrobione (XII 2026): #22 godzinowy CSV z wyborem PPE na stronie „Wgraj pliki” (domyślnie PPE z danymi z eLicznika), zapis do Profilu godzinowego jak Raport xlsx, przebudowa bazy pamięta wybrany PPE; lokalny test: październikowy eksport zgadza się z Raportem godzina po godzinie. #23 dzienny CSV zapisuje Sumy dzienne wybranego PPE (nowszy plik nadpisuje ten sam dzień, przebudowa bazy pamięta PPE); odczyt Sum dziennych łączy oba źródła (pełna doba Profilu godzinowego wygrywa); lokalny test: styczniowy dzienny eksport równy sumom dób Raportu co do 1 Wh. Zostało: #24 Sumy dzienne w widokach i Zaległe dane z eLicznika.
 
 Cel: wgrywać dane z eLicznika bez Raportu wartości godzinowych. Użytkownik odzyskał dostęp do eLicznika (XII 2026); godzinowy Eksport eLicznika obejmuje najwyżej jeden miesiąc kalendarzowy, a rozdzielczość godzinowa nie jest mu na co dzień potrzebna, więc ma działać także eksport dzienny (Sumy dzienne).
 

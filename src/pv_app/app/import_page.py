@@ -1,5 +1,6 @@
 """Strona „Wgraj pliki”: wiele PDF-ów Faktur, Raportów wartości godzinowych (xlsx)
-i Eksportów eLicznika (CSV, z wyborem PPE) naraz → podsumowanie i pytanie o nowe PPE."""
+i Eksportów eLicznika (CSV godzinowe i dzienne, z wyborem PPE) naraz → podsumowanie
+i pytanie o nowe PPE."""
 
 from collections.abc import Sequence
 
@@ -49,8 +50,9 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
     st.write(
         "Wybierz jeden lub wiele PDF-ów Faktur Tauron (także korygujących) i Not "
         "obciążeniowych, Raport wartości godzinowych (xlsx) od Tauron Dystrybucji albo "
-        "godzinowy Eksport eLicznika (CSV). Pliki i dokumenty, które już są w aplikacji, "
-        "zostaną pominięte; godziny, które już są w aplikacji, dostaną wartości z nowszego pliku."
+        "Eksport eLicznika (CSV, godzinowy albo dzienny). Pliki i dokumenty, które już są "
+        "w aplikacji, zostaną pominięte; godziny i dni, które już są w aplikacji, dostaną "
+        "wartości z nowszego pliku."
     )
     round_ = st.session_state.setdefault(_UPLOADER_ROUND, 0)
     uploads = st.file_uploader(
@@ -107,7 +109,7 @@ def _choose_metering_points(
 ) -> dict[int, str]:
     """Lista PPE przy każdym Eksporcie eLicznika (plik nie ma numeru PPE): indeks pliku →
     wybrany PPE. Na start PPE, który ma już dane z eLicznika (Profil godzinowy z Raportu albo
-    z Eksportu); gdy żaden albo kilka — pierwszy."""
+    z Eksportu, Sumy dzienne); gdy żaden albo kilka — pierwszy."""
     csv_files = [
         (index, name)
         for index, upload in enumerate(uploads)
@@ -121,7 +123,11 @@ def _choose_metering_points(
             "Dodaj punkt poboru, wgrywając jego Fakturę, a potem wgraj Eksport eLicznika."
         )
         return {}
-    with_data = [i for i, p in enumerate(points) if repository.has_hourly_readings(p.ppe_number)]
+    with_data = [
+        i
+        for i, p in enumerate(points)
+        if repository.has_hourly_readings(p.ppe_number) or repository.has_daily_totals(p.ppe_number)
+    ]
     default = with_data[0] if len(with_data) == 1 else 0
     names = {p.ppe_number: p.name for p in points}
     chosen: dict[int, str] = {}
@@ -186,11 +192,11 @@ def render_summary(summary: ImportSummary, points: Sequence[MeteringPoint] = ())
             if file.ppe_number is None
             else f" do punktu poboru {names.get(file.ppe_number, file.ppe_number)}"
         )
-        details = (
-            ""
-            if file.new_hours is None
-            else f" (nowe godziny: {file.new_hours:,})".replace(",", " ")
-        )
+        details = ""
+        if file.new_hours is not None:
+            details = f" (nowe godziny: {file.new_hours:,})".replace(",", " ")
+        elif file.new_days is not None:
+            details = f" (nowe dni: {file.new_days:,})".replace(",", " ")
         st.success(
             f"**{file.file_name}**: {file.kind.value} {file.invoice_number}{target}{details}"
         )

@@ -5,13 +5,14 @@ czytnikiem zamiast PDF-a; liczby w nich są wymyślone.
 """
 
 import json
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from pv_app.app.batch_import import UploadedFile, add_new_metering_point, import_files
-from pv_app.domain.invoice import DocumentKind
+from pv_app.domain.invoice import DateRange, DocumentKind
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.ingest import ImportResult, import_document, import_sheet
 from pv_app.ingest.raw import RawDocument
@@ -501,3 +502,45 @@ def test_elicznik_export_without_chosen_metering_point_is_rejected(
     (rejected,) = summary.rejected
     assert "Wybierz punkt poboru" in rejected.reason
     assert repository.list_hourly_readings(HOME.ppe_number) == []
+
+
+ELICZNIK_DAILY_CSV = FIXTURES / "elicznik_daily.csv"
+
+
+def elicznik_daily_file(ppe_number: str | None, name: str = "Dzienne.csv") -> UploadedFile:
+    """Dzienny Eksport eLicznika z ``tests/fixtures/`` (1–3.01.2026) z wybranym PPE."""
+    return UploadedFile(name, ELICZNIK_DAILY_CSV.read_bytes(), ppe_number=ppe_number)
+
+
+JANUARY_2026 = DateRange(date(2026, 1, 1), date(2026, 1, 31))
+
+
+def test_daily_elicznik_export_saves_daily_totals_to_the_chosen_metering_point(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    summary = import_files(repository, archive, [elicznik_daily_file(HOME.ppe_number)])
+
+    (imported,) = summary.imported
+    assert imported.kind is DocumentKind.ELICZNIK_EXPORT
+    assert imported.invoice_number == "01.01.2026–03.01.2026"
+    assert imported.ppe_number == HOME.ppe_number
+    assert imported.new_hours is None
+    assert imported.new_days == 3
+    totals = repository.list_daily_totals(HOME.ppe_number, JANUARY_2026)
+    assert [(t.day, t.imported_kwh) for t in totals] == [
+        (date(2026, 1, 1), Decimal("31.301")),
+        (date(2026, 1, 2), Decimal("32.302")),
+        (date(2026, 1, 3), Decimal("33.303")),
+    ]
+    assert archive.path(imported.archive_name).read_bytes() == ELICZNIK_DAILY_CSV.read_bytes()
+    assert repository.find_source_file(elicznik_daily_file(None).sha256) is not None
+
+
+def test_daily_elicznik_export_without_chosen_metering_point_is_rejected(
+    repository: InMemoryRepository, archive: FileArchive
+) -> None:
+    summary = import_files(repository, archive, [elicznik_daily_file(None)])
+
+    (rejected,) = summary.rejected
+    assert "Wybierz punkt poboru" in rejected.reason
+    assert not repository.has_daily_totals(HOME.ppe_number)

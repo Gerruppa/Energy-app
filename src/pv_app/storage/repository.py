@@ -2,6 +2,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
+from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange, Invoice
@@ -39,9 +40,9 @@ class Repository(Protocol):
         ...
 
     def delete_metering_point(self, ppe_number: str) -> list[SourceFile]:
-        """Usuwa PPE z jego Fakturami, Notami obciążeniowymi, Profilem godzinowym i wpisami
-        wgranych plików; zwraca usunięte wpisy w kolejności wgrania (kopie w archiwum usuwa
-        wywołujący)."""
+        """Usuwa PPE z jego Fakturami, Notami obciążeniowymi, Profilem godzinowym, Sumami
+        dziennymi i wpisami wgranych plików; zwraca usunięte wpisy w kolejności wgrania
+        (kopie w archiwum usuwa wywołujący)."""
         ...
 
     def add_invoice(self, invoice: Invoice, *, source_file: SourceFile | None = None) -> None:
@@ -104,7 +105,25 @@ class Repository(Protocol):
         Profilu); ``None`` bez Profilu."""
         ...
 
+    def add_daily_totals(
+        self, totals: Iterable[DailyTotal], *, source_file: SourceFile | None = None
+    ) -> int:
+        """Zapisuje Sumy dzienne z dziennego Eksportu eLicznika; dzień już zapisany (ten sam
+        PPE i dzień) dostaje nowe wartości. Zwraca liczbę nowych dni. Z ``source_file`` Sumy
+        i wpis pliku zapisują się razem albo wcale."""
+        ...
+
+    def list_daily_totals(self, ppe_number: str, days: DateRange) -> list[DailyTotal]:
+        """Sumy dzienne PPE w zakresie dni, od najstarszego, z obu źródeł: dzień z pełną dobą
+        Profilu godzinowego — suma godzin (``has_hours``), inny dzień — Suma dzienna
+        z Eksportu eLicznika (``combine_daily_totals``)."""
+        ...
+
+    def has_daily_totals(self, ppe_number: str) -> bool:
+        """Czy PPE ma choć jedną Sumę dzienną z dziennego Eksportu eLicznika."""
+        ...
+
     def clear_documents(self) -> None:
-        """Usuwa Faktury, Noty obciążeniowe, wpisy wgranych plików i Profil godzinowy przed
-        przebudową bazy z archiwum; PPE i ich ustawienia zostają."""
+        """Usuwa Faktury, Noty obciążeniowe, wpisy wgranych plików, Profil godzinowy i Sumy
+        dzienne przed przebudową bazy z archiwum; PPE i ich ustawienia zostają."""
         ...

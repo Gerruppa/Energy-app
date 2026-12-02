@@ -1,9 +1,10 @@
 import sqlite3
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from pv_app.domain.daily_total import DailyTotal, combine_daily_totals
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading, day_of_hour
 from pv_app.domain.invoice import DateRange, Invoice
@@ -74,6 +75,17 @@ _MIGRATIONS = (
             THEN (SELECT ppe_number FROM hourly_reading LIMIT 1) END,
         ''
     );
+    """,
+    """
+    CREATE TABLE daily_total (
+        ppe_number              TEXT NOT NULL,
+        day                     TEXT NOT NULL,
+        imported_kwh            TEXT NOT NULL,
+        exported_kwh            TEXT NOT NULL,
+        unbalanced_imported_kwh TEXT NOT NULL,
+        unbalanced_exported_kwh TEXT NOT NULL,
+        PRIMARY KEY (ppe_number, day)
+    ) WITHOUT ROWID;
     """,
 )
 """Kolejne wersje schematu; ``PRAGMA user_version`` mówi, ile już wykonano."""
@@ -165,6 +177,7 @@ class SqliteRepository:
                 "invoice",
                 "debit_note",
                 "hourly_reading",
+                "daily_total",
                 "source_file",
             ):
                 self._connection.execute(f"DELETE FROM {table} WHERE ppe_number = ?", (ppe_number,))
@@ -304,11 +317,14 @@ class SqliteRepository:
         return int(count)
 
     def list_hourly_readings(self, ppe_number: str) -> list[HourlyReading]:
+        return self._hourly_readings("WHERE ppe_number = ?", (ppe_number,))
+
+    def _hourly_readings(self, where: str, parameters: tuple[str, ...]) -> list[HourlyReading]:
         rows = self._connection.execute(
             "SELECT ppe_number, hour_end, extra_hour, imported_kwh, exported_kwh,"
-            " unbalanced_imported_kwh, unbalanced_exported_kwh FROM hourly_reading"
-            " WHERE ppe_number = ? ORDER BY hour_end, extra_hour",
-            (ppe_number,),
+            f" unbalanced_imported_kwh, unbalanced_exported_kwh FROM hourly_reading {where}"
+            " ORDER BY hour_end, extra_hour",
+            parameters,
         ).fetchall()
         return [
             HourlyReading(
@@ -340,7 +356,74 @@ class SqliteRepository:
             day_of_hour(datetime.fromisoformat(first)), day_of_hour(datetime.fromisoformat(last))
         )
 
+    def add_daily_totals(
+        self, totals: Iterable[DailyTotal], *, source_file: SourceFile | None = None
+    ) -> int:
+        with self._connection:
+            before = self._count_daily_totals()
+            self._connection.executemany(
+                "INSERT INTO daily_total (ppe_number, day, imported_kwh, exported_kwh,"
+                " unbalanced_imported_kwh, unbalanced_exported_kwh) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT (ppe_number, day) DO UPDATE SET"
+                " imported_kwh = excluded.imported_kwh, exported_kwh = excluded.exported_kwh,"
+                " unbalanced_imported_kwh = excluded.unbalanced_imported_kwh,"
+                " unbalanced_exported_kwh = excluded.unbalanced_exported_kwh",
+                (
+                    (
+                        t.ppe_number,
+                        t.day.isoformat(),
+                        str(t.imported_kwh),
+                        str(t.exported_kwh),
+                        str(t.unbalanced_imported_kwh),
+                        str(t.unbalanced_exported_kwh),
+                    )
+                    for t in totals
+                ),
+            )
+            self._insert_source_file(source_file)
+            return self._count_daily_totals() - before
+
+    def _count_daily_totals(self) -> int:
+        (count,) = self._connection.execute("SELECT COUNT(*) FROM daily_total").fetchone()
+        return int(count)
+
+    def list_daily_totals(self, ppe_number: str, days: DateRange) -> list[DailyTotal]:
+        # Godziny dnia kończą się po jego północy, najpóźniej o 0:00 dnia następnego.
+        midnight = datetime.min.time()
+        readings = self._hourly_readings(
+            "WHERE ppe_number = ? AND hour_end > ? AND hour_end <= ?",
+            (
+                ppe_number,
+                datetime.combine(days.start, midnight).isoformat(),
+                datetime.combine(days.end + timedelta(days=1), midnight).isoformat(),
+            ),
+        )
+        rows = self._connection.execute(
+            "SELECT ppe_number, day, imported_kwh, exported_kwh, unbalanced_imported_kwh,"
+            " unbalanced_exported_kwh FROM daily_total"
+            " WHERE ppe_number = ? AND day BETWEEN ? AND ?",
+            (ppe_number, days.start.isoformat(), days.end.isoformat()),
+        ).fetchall()
+        from_exports = [
+            DailyTotal(
+                ppe_number=r[0],
+                day=date.fromisoformat(r[1]),
+                imported_kwh=Decimal(r[2]),
+                exported_kwh=Decimal(r[3]),
+                unbalanced_imported_kwh=Decimal(r[4]),
+                unbalanced_exported_kwh=Decimal(r[5]),
+            )
+            for r in rows
+        ]
+        return combine_daily_totals(readings, from_exports)
+
+    def has_daily_totals(self, ppe_number: str) -> bool:
+        row = self._connection.execute(
+            "SELECT 1 FROM daily_total WHERE ppe_number = ? LIMIT 1", (ppe_number,)
+        ).fetchone()
+        return row is not None
+
     def clear_documents(self) -> None:
         with self._connection:
-            for table in ("invoice", "debit_note", "source_file", "hourly_reading"):
+            for table in ("invoice", "debit_note", "source_file", "hourly_reading", "daily_total"):
                 self._connection.execute(f"DELETE FROM {table}")

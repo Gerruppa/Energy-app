@@ -1,6 +1,7 @@
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 
+from pv_app.domain.daily_total import DailyTotal, combine_daily_totals
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange, Invoice
@@ -17,6 +18,7 @@ class InMemoryRepository:
         self._debit_notes: list[DebitNote] = []
         self._source_files: dict[str, SourceFile] = {}
         self._hourly_readings: dict[tuple[str, datetime, bool], HourlyReading] = {}
+        self._daily_totals: dict[tuple[str, date], DailyTotal] = {}
 
     def add_metering_point(self, metering_point: MeteringPoint) -> None:
         self._metering_points.append(metering_point)
@@ -36,6 +38,9 @@ class InMemoryRepository:
         self._debit_notes = [n for n in self._debit_notes if n.ppe_number != ppe_number]
         self._hourly_readings = {
             k: r for k, r in self._hourly_readings.items() if r.ppe_number != ppe_number
+        }
+        self._daily_totals = {
+            k: t for k, t in self._daily_totals.items() if t.ppe_number != ppe_number
         }
         deleted = [f for f in self._source_files.values() if f.ppe_number == ppe_number]
         for source_file in deleted:
@@ -115,8 +120,36 @@ class InMemoryRepository:
         days = [r.day for r in self._hourly_readings.values() if r.ppe_number == ppe_number]
         return DateRange(min(days), max(days)) if days else None
 
+    def add_daily_totals(
+        self, totals: Iterable[DailyTotal], *, source_file: SourceFile | None = None
+    ) -> int:
+        before = len(self._daily_totals)
+        for total in totals:
+            self._daily_totals[total.key] = total
+        if source_file is not None:
+            self.add_source_file(source_file)
+        return len(self._daily_totals) - before
+
+    def list_daily_totals(self, ppe_number: str, days: DateRange) -> list[DailyTotal]:
+        return combine_daily_totals(
+            (
+                r
+                for r in self._hourly_readings.values()
+                if r.ppe_number == ppe_number and days.start <= r.day <= days.end
+            ),
+            (
+                t
+                for t in self._daily_totals.values()
+                if t.ppe_number == ppe_number and days.start <= t.day <= days.end
+            ),
+        )
+
+    def has_daily_totals(self, ppe_number: str) -> bool:
+        return any(t.ppe_number == ppe_number for t in self._daily_totals.values())
+
     def clear_documents(self) -> None:
         self._invoices = []
         self._debit_notes = []
         self._source_files = {}
         self._hourly_readings = {}
+        self._daily_totals = {}
