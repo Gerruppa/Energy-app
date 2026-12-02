@@ -23,6 +23,7 @@ AVOIDED = {
     r"\btankowa\w*": "Ładowanie",
     r"\bbaseline\b": "Linia bazowa",
     r"\bdan\w* godzinow\w*": "Profil godzinowy",
+    r"\bdan\w* dzienn\w*": "Suma dzienna",
 }
 
 

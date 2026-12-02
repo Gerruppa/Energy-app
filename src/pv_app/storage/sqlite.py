@@ -423,6 +423,14 @@ class SqliteRepository:
         ).fetchone()
         return row is not None
 
+    def daily_export_days(self, ppe_number: str) -> DateRange | None:
+        first, last = self._connection.execute(
+            "SELECT MIN(day), MAX(day) FROM daily_total WHERE ppe_number = ?", (ppe_number,)
+        ).fetchone()
+        if first is None:
+            return None
+        return DateRange(date.fromisoformat(first), date.fromisoformat(last))
+
     def clear_documents(self) -> None:
         with self._connection:
             for table in ("invoice", "debit_note", "source_file", "hourly_reading", "daily_total"):

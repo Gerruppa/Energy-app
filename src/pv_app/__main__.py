@@ -8,7 +8,7 @@ odpowiada. Jeśli aplikacja już działa, tylko otwiera przeglądarkę.
 uruchamia drugą kopię na innych danych (np. z ``scripts/seed_demo.py``), bez otwierania
 przeglądarki: tak startuje podgląd „demo” z ``.claude/launch.json``. ``--today RRRR-MM-DD``
 ustawia „dziś” aplikacji (jak ``PV_APP_TODAY``), np. w podglądzie „demo-pozniej”, żeby na
-stałych danych demo widać było Brakującą Fakturę i Zaległy Profil godzinowy.
+stałych danych demo widać było Brakującą Fakturę i Zaległe dane z eLicznika.
 """
 
 import argparse

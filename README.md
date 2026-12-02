@@ -44,7 +44,7 @@ Opcje startu:
 | `--data-dir KATALOG` | inny katalog danych niż `data/` (np. osobna kopia do testów) |
 | `--port N` | inny port niż 8501, np. żeby uruchomić drugą kopię obok pierwszej |
 | `--no-browser` | nie otwieraj przeglądarki |
-| `--today RRRR-MM-DD` | udawaj inną dzisiejszą datę (do sprawdzania komunikatów o Brakującej Fakturze i Zaległym Profilu godzinowym; tak samo działa zmienna `PV_APP_TODAY`) |
+| `--today RRRR-MM-DD` | udawaj inną dzisiejszą datę (do sprawdzania komunikatów o Brakującej Fakturze i Zaległych danych z eLicznika; tak samo działa zmienna `PV_APP_TODAY`) |
 
 ## Pierwsze kroki: dodanie punktu poboru
 
@@ -88,7 +88,7 @@ Obsługiwane są oba układy Faktur Tauron: stary (2022–2025) i nowy. Okres ro
 Dane wchodzą wsadowo, np. co 1–4 tygodnie. Aplikacja przypomina sama:
 
 - **Brakująca Faktura:** gdy minęło ok. 14 dni od końca okresu, za który powinna przyjść kolejna Faktura, Przegląd pokazuje ⚠ z przyciskiem **Wgraj Fakturę**.
-- **Zaległy Profil godzinowy:** gdy dane z eLicznika są starsze niż 14 dni, Przegląd i zakładka Dzień po dniu proponują pobranie nowego Raportu (**Wgraj Raport**).
+- **Zaległe dane z eLicznika:** gdy ostatni dzień z danymi z eLicznika (godzinowymi albo z dziennego eksportu) jest starszy niż 14 dni, Przegląd i zakładka Dzień po dniu proponują pobranie nowego eksportu (**Wgraj pliki**). Sam dzienny eksport wystarczy, żeby przypomnienie zniknęło.
 
 ## Co pokazuje aplikacja
 
@@ -122,10 +122,10 @@ Zakładki pojawiają się zależnie od danych punktu poboru.
   - ceny jednostkowe w czasie;
   - Saldo w czasie: punkt na każdą Fakturę i Notę obciążeniową;
   - lista Faktur i Not z Podstawą rozliczenia: 🟢 odczyt rzeczywisty, 🟡 szacunkowy, ⚪ Prognoza.
-- **Dzień po dniu** (po wgraniu pierwszego Raportu wartości godzinowych)
-  - słupek na każdy dzień Okresu widoku (oddane w górę, pobrane w dół);
-  - godziny klikniętego dnia;
-  - Typowa doba: średnia każdej godziny i godziny, w których panele dają nadwyżkę.
+- **Dzień po dniu** (po wgraniu pierwszych danych z eLicznika: eksportu CSV godzinowego albo dziennego, albo Raportu wartości godzinowych)
+  - słupek na każdy dzień Okresu widoku (oddane w górę, pobrane w dół); kreskowany tylko dzień bez danych albo z niepełną dobą godzin;
+  - godziny klikniętego dnia; dzień z samego dziennego eksportu pokazuje Energię pobraną i oddaną dnia z notką, że godzin brak;
+  - Typowa doba (tylko z dni z godzinami): średnia każdej godziny i godziny, w których panele dają nadwyżkę.
 
   Ilości są po Zbilansowaniu godzinowym, tak jak rozlicza je Tauron.
 
@@ -141,7 +141,7 @@ Narzędzia dla osoby, która wgrywa pliki:
 
 - **oś czasu Faktur:** Okresy rozliczeniowe w kolorze Podstawy rozliczenia, Luki, Nakładanie się, korekty, Noty i przyszłe Prognozy; kliknięcie otwiera Fakturę. Pod osią: ile z ostatnich 12 miesięcy opiera się na odczycie szacunkowym, a ile nie ma Faktury;
 - **lista Faktur z usuwaniem** (po potwierdzeniu; usuwa też kopię z archiwum);
-- **Profil godzinowy a Faktury:** porównanie kWh z eLicznika i z Faktur dla każdego Okresu rozliczeniowego; różnica powyżej 2% jest oznaczona „do sprawdzenia”;
+- **Dane z eLicznika a Faktury:** porównanie kWh z eLicznika (pełne doby godzin albo Sumy dzienne z dziennego eksportu) i z Faktur dla każdego Okresu rozliczeniowego; różnica powyżej 2% jest oznaczona „do sprawdzenia”;
 - **przebudowa bazy:** czyści dokumenty i importuje od nowa wszystkie pliki z archiwum (np. po aktualizacji aplikacji, która lepiej czyta Faktury).
 
 ### Ustawienia (pasek boczny)
@@ -170,5 +170,5 @@ Faktura jest źródłem prawdy dla kwot, a eLicznik dla profilu godzinowego. Ka�
 - Architektura i moduły: [docs/architecture.md](docs/architecture.md); decyzje: [docs/adr/](docs/adr/); budowa Faktur Tauron i pułapki parsowania: [docs/invoice-structure.md](docs/invoice-structure.md); zasady kodu: [CODING_STANDARDS.md](CODING_STANDARDS.md).
 - Testy: `uv run pytest`; typy i styl: `uv run mypy`, `uv run ruff check .`.
 - Kopia aplikacji do przeniesienia na inny komputer (bez testów, dokumentacji i danych): `uv run python scripts/build_app.py` tworzy folder `Builded app/`; wystarczy go skopiować i uruchomić w nim `Start.bat`.
-- Dane do oglądania bez ruszania `data/`: `uv run python scripts/seed_demo.py demo-data`, potem `uv run python -m pv_app --data-dir demo-data --port 8502`.
+- Dane do oglądania bez ruszania `data/`: `uv run python scripts/seed_demo.py demo-data` (Faktury z fixture'ów i wymyślone eksporty z eLicznika: 4 tygodnie godzin, potem 4 tygodnie Sum dziennych), potem `uv run python -m pv_app --data-dir demo-data --port 8502`.
 - Repozytorium jest publiczne: testy używają wyłącznie syntetycznych fixture'ów, a hook `.githooks/pre-commit` (`git config core.hooksPath .githooks`) blokuje commit z danymi osobowymi.

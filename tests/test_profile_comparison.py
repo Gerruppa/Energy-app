@@ -4,7 +4,7 @@ różnicę się pokazuje, nie wyrównuje)."""
 from datetime import date, datetime
 from decimal import Decimal
 
-from factories import HOME, correcting, days, invoice_for, reading
+from factories import HOME, correcting, daily_totals, days, invoice_for, reading
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange, Invoice
 from pv_app.features.profile_comparison.analysis import profile_comparison
@@ -33,7 +33,7 @@ def test_matching_period_shows_both_sums_and_small_difference() -> None:
     assert period.invoice_number == "T/1"
     assert period.missing_days == 0
     assert period.imported is not None and period.exported is not None
-    assert (period.imported.invoice_kwh, period.imported.profile_kwh) == (
+    assert (period.imported.invoice_kwh, period.imported.elicznik_kwh) == (
         Decimal("370"),
         Decimal("372.5"),
     )
@@ -99,7 +99,7 @@ def test_hour_ending_at_midnight_belongs_to_the_previous_day() -> None:
     (period,) = comparison.periods
     assert period.missing_days == 0
     assert period.imported is not None
-    assert period.imported.profile_kwh == Decimal("372.5")
+    assert period.imported.elicznik_kwh == Decimal("372.5")
     assert not period.to_check
 
 
@@ -115,7 +115,7 @@ def test_day_with_25_hours_needs_the_extra_hour_to_be_complete() -> None:
     assert complete is not None and incomplete is not None
     (period,) = complete.periods
     assert period.missing_days == 0
-    assert period.imported is not None and period.imported.profile_kwh == Decimal("12.5")
+    assert period.imported is not None and period.imported.elicznik_kwh == Decimal("12.5")
     assert incomplete.periods[0].missing_days == 1
 
 
@@ -141,10 +141,10 @@ def test_superseded_invoices_and_periods_before_the_profile_are_left_out() -> No
 
     assert comparison is not None
     assert [p.invoice_number for p in comparison.periods] == ["K/1"]
-    assert comparison.before_profile == 1
+    assert comparison.before_elicznik == 1
 
 
-def test_metering_point_without_profile_has_no_comparison() -> None:
+def test_metering_point_without_elicznik_data_has_no_comparison() -> None:
     invoice = invoice_for(OCTOBER, "370", "186.5", number="T/1")
 
     assert profile_comparison(repository_with([invoice], []), HOME) is None
@@ -165,4 +165,37 @@ def test_period_after_the_profile_ends_shows_all_days_missing() -> None:
         ("T/1", 0),
         ("T/2", 30),
     ]
-    assert comparison.before_profile == 0
+    assert comparison.before_elicznik == 0
+
+
+def test_daily_totals_cover_days_and_add_to_the_sums_with_full_days_of_hours() -> None:
+    # 1–20.10 pełne doby (12 / 6 kWh), 21–31.10 same Sumy dzienne (10 / 4 kWh), a 31.10 też
+    # kilka godzin: Suma dzienna z eksportu liczy się, bo doba godzin jest niepełna.
+    invoice = invoice_for(OCTOBER, "350", "164", number="T/1")
+    repository = repository_with(
+        [invoice],
+        days(date(2026, 10, 1), date(2026, 10, 20))
+        + days(date(2026, 10, 31), date(2026, 10, 31))[:3],
+    )
+    repository.add_daily_totals(daily_totals(date(2026, 10, 21), date(2026, 10, 31), "10", "4"))
+
+    comparison = profile_comparison(repository, HOME)
+
+    assert comparison is not None
+    (period,) = comparison.periods
+    assert period.missing_days == 0
+    assert period.imported is not None and period.exported is not None
+    assert period.imported.elicznik_kwh == Decimal("350.0")
+    assert period.exported.elicznik_kwh == Decimal("164.00")
+
+
+def test_daily_totals_alone_are_compared_and_count_missing_days() -> None:
+    invoice = invoice_for(OCTOBER, "370", "186.5", number="T/1")
+    repository = repository_with([invoice], [])
+    repository.add_daily_totals(daily_totals(date(2026, 10, 1), date(2026, 10, 25)))
+
+    comparison = profile_comparison(repository, HOME)
+
+    assert comparison is not None
+    assert comparison.periods[0].missing_days == 6
+    assert comparison.before_elicznik == 0

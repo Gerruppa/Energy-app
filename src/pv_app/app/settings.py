@@ -45,7 +45,7 @@ def today() -> date:
     """„Dziś” aplikacji: jedyne źródło dzisiejszej daty dla stron i zakładek.
 
     ``PV_APP_TODAY`` (RRRR-MM-DD) albo prawdziwa data; nadpisanie pokazuje stany zależne od
-    daty (Brakująca Faktura, Zaległy Profil godzinowy) i ustala datę w testach."""
+    daty (Brakująca Faktura, Zaległe dane z eLicznika) i ustala datę w testach."""
     override = os.environ.get(TODAY_ENV)
     if not override:
         return date.today()

@@ -4,7 +4,7 @@ w pamięci. Ilości po Zbilansowaniu godzinowym."""
 from datetime import date, datetime
 from decimal import Decimal
 
-from factories import HOME, days, invoice_for, reading
+from factories import HOME, daily_totals, days, invoice_for, reading
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange
 from pv_app.domain.view_period import ViewPeriod, ViewPeriodKind
@@ -37,7 +37,7 @@ def test_day_sums_hours_ending_from_one_to_midnight_of_the_next_day() -> None:
     fifth = next(d for d in view.days if d.day == date(2026, 10, 5))
     assert (fifth.imported_kwh, fifth.exported_kwh) == (Decimal("1.75"), Decimal("2"))
     assert fifth.hour_count == 3
-    assert not fifth.complete
+    assert not fifth.has_daily_total
 
 
 def test_days_with_clock_change_have_23_and_25_hours_and_count_as_complete() -> None:
@@ -52,9 +52,9 @@ def test_days_with_clock_change_have_23_and_25_hours_and_count_as_complete() -> 
     assert view is not None
     spring, autumn = view.find(date(2026, 3, 29)), view.find(date(2026, 10, 25))
     assert spring is not None and autumn is not None
-    assert (spring.hour_count, spring.complete) == (23, True)
+    assert (spring.hour_count, spring.has_daily_total) == (23, True)
     assert spring.imported_kwh == Decimal("11.5")
-    assert (autumn.hour_count, autumn.complete) == (25, True)
+    assert (autumn.hour_count, autumn.has_daily_total) == (25, True)
     labels = [h.label for h in autumn.hours]
     assert labels[:4] == ["0:00–1:00", "1:00–2:00", "2:00–3:00", "2:00–3:00 (druga, zmiana czasu)"]
     assert labels[-1] == "23:00–24:00"
@@ -68,7 +68,7 @@ def test_day_missing_hours_or_without_any_is_marked_incomplete() -> None:
     view = day_by_day(repository_with(readings), Filters(HOME, OCTOBER))
 
     assert view is not None
-    assert [(d.day.day, d.hour_count, d.complete) for d in view.days] == [
+    assert [(d.day.day, d.hour_count, d.has_daily_total) for d in view.days] == [
         (1, 24, True),
         (2, 0, False),
         (3, 22, False),
@@ -144,6 +144,16 @@ def test_view_extent_from_profile_alone_or_invoices_alone() -> None:
     assert view_extent(InMemoryRepository(), HOME) is None
 
 
+def test_view_extent_reaches_the_last_daily_total_after_the_hourly_profile() -> None:
+    repository = repository_with(days(date(2026, 10, 1), date(2026, 10, 2)))
+    repository.add_daily_totals(daily_totals(date(2026, 10, 3), date(2026, 11, 20)))
+    totals_only = InMemoryRepository()
+    totals_only.add_daily_totals(daily_totals(date(2026, 11, 1), date(2026, 11, 20)))
+
+    assert view_extent(repository, HOME) == DateRange(date(2026, 10, 1), date(2026, 11, 20))
+    assert view_extent(totals_only, HOME) == DateRange(date(2026, 11, 1), date(2026, 11, 20))
+
+
 def test_surplus_hours_are_where_typical_day_exports_more_than_it_imports() -> None:
     readings = [
         reading(datetime(2026, 10, 1, hour), "0.5", exported)
@@ -158,3 +168,48 @@ def test_surplus_hours_are_where_typical_day_exports_more_than_it_imports() -> N
     # Nadwyżka 10:00–12:00 i 14:00–15:00; godziny 12:00–14:00 bez nadwyżki rozdzielają przedziały.
     assert view.surplus_hours == ((10, 12), (14, 15))
     assert flat.surplus_hours == ()
+
+
+def test_days_with_daily_totals_alone_have_totals_without_hours() -> None:
+    # 1.10 pełna doba, 2–3.10 same Sumy dzienne, 4.10 kilka godzin bez Sumy, 5.10 nic,
+    # 6.10 kilka godzin i Suma dzienna z eksportu.
+    repository = repository_with(
+        days(date(2026, 10, 1), date(2026, 10, 1))
+        + days(date(2026, 10, 4), date(2026, 10, 4))[:5]
+        + days(date(2026, 10, 6), date(2026, 10, 6))[:3]
+    )
+    repository.add_daily_totals(
+        daily_totals(date(2026, 10, 2), date(2026, 10, 3), "10", "4")
+        + daily_totals(date(2026, 10, 6), date(2026, 10, 6), "7", "3")
+    )
+
+    view = day_by_day(repository, Filters(HOME, OCTOBER))
+
+    assert view is not None
+    assert [
+        (d.day.day, d.imported_kwh, d.exported_kwh, d.hour_count, d.has_daily_total)
+        for d in view.days
+    ] == [
+        (1, Decimal("12.0"), Decimal("6.00"), 24, True),
+        (2, Decimal("10"), Decimal("4"), 0, True),
+        (3, Decimal("10"), Decimal("4"), 0, True),
+        (4, Decimal("2.5"), Decimal("1.25"), 5, False),
+        (5, Decimal(0), Decimal(0), 0, False),
+        (6, Decimal("7"), Decimal("3"), 3, True),
+    ]
+    assert view.default_day == date(2026, 10, 6)
+    # Typowa doba tylko z godzin: 0:00–1:00 z 1.10, 4.10 i 6.10.
+    assert view.typical_day[0].imported_kwh == Decimal("0.5")
+
+
+def test_daily_totals_alone_give_days_but_no_typical_day() -> None:
+    repository = InMemoryRepository()
+    repository.add_daily_totals(daily_totals(date(2026, 10, 10), date(2026, 10, 12)))
+
+    view = day_by_day(repository, Filters(HOME, OCTOBER))
+
+    assert view is not None
+    assert [d.day.day for d in view.days] == [10, 11, 12]
+    assert view.default_day == date(2026, 10, 12)
+    assert view.typical_day == ()
+    assert view.surplus_hours == ()

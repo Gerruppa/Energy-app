@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from factories import days, forecast, invoice_for
+from factories import daily_totals, days, forecast, invoice_for
 from pv_app.app.settings import TODAY_ENV, database_path
 from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.invoice import DateRange
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.domain.view_period import ViewPeriodKind
-from pv_app.features.profile_status import PROFILE_OVERDUE_DAYS
+from pv_app.features.elicznik_status import ELICZNIK_OVERDUE_DAYS
 from pv_app.ingest import import_document
 from pv_app.ingest.raw import RawDocument
 from pv_app.storage.sqlite import SqliteRepository
@@ -391,7 +391,7 @@ def test_data_page_from_sidebar_shows_timeline_and_invoice_list(app: AppTest) ->
     assert [b.label for b in app.button if b.label.startswith("Przebuduj")] == [
         "Przebuduj bazę z archiwum…"
     ]
-    assert "Profil godzinowy a Faktury" not in [h.value for h in app.subheader]
+    assert "Dane z eLicznika a Faktury" not in [h.value for h in app.subheader]
 
 
 def test_data_page_with_hourly_profile_compares_it_with_invoices(app: AppTest) -> None:
@@ -409,10 +409,10 @@ def test_data_page_with_hourly_profile_compares_it_with_invoices(app: AppTest) -
     next(b for b in app.sidebar.button if b.label == "Dane").click().run()
 
     assert not app.exception
-    assert "Profil godzinowy a Faktury" in [h.value for h in app.subheader]
+    assert "Dane z eLicznika a Faktury" in [h.value for h in app.subheader]
     table = app.dataframe[-1].value
     assert list(table["Okres rozliczeniowy"]) == ["01.10.2026 – 31.10.2026"]
-    assert list(table["Porównanie"]) == ["brakuje 11 dni w Profilu godzinowym"]
+    assert list(table["Porównanie"]) == ["brakuje 11 dni w danych z eLicznika"]
 
 
 def test_day_by_day_tab_reaches_days_after_the_last_invoice(app: AppTest) -> None:
@@ -442,6 +442,48 @@ def test_day_by_day_tab_reaches_days_after_the_last_invoice(app: AppTest) -> Non
     assert [i.value for i in app.tabs[2].info] == ["Brak Faktur za listopad 2026."]
     assert app.tabs[3].subheader[1].value == "Godzina po godzinie: 05.11.2026"
     assert app.button(key="view_period_next").disabled
+
+
+def test_clicked_day_with_daily_total_alone_shows_its_totals_and_a_note(app: AppTest) -> None:
+    _home_with_october_invoice()
+    repo = SqliteRepository(database_path())
+    repo.add_hourly_readings(days(date(2026, 10, 1), date(2026, 10, 20)))
+    repo.add_daily_totals(daily_totals(date(2026, 10, 21), date(2026, 10, 31), "12.5", "6"))
+    repo.close()
+    app.session_state["day_by_day_selected"] = date(2026, 10, 25)
+
+    app.run()
+
+    assert not app.exception
+    day_by_day = app.tabs[3]
+    assert [s.value for s in day_by_day.subheader] == [
+        "Dzień po dniu: październik 2026",
+        "Dzień: 25.10.2026",
+        "Typowa doba: październik 2026",
+    ]
+    assert any(
+        "Oddane do sieci: 6,0 kWh" in c.value and "Pobrane z sieci: 12,5 kWh" in c.value
+        for c in day_by_day.caption
+    )
+    assert any("Godzin tego dnia brak" in i.value for i in day_by_day.info)
+
+
+def test_view_period_with_daily_totals_alone_has_no_typical_day(app: AppTest) -> None:
+    _home_with_october_invoice()
+    repo = SqliteRepository(database_path())
+    repo.add_daily_totals(daily_totals(date(2026, 10, 1), date(2026, 10, 31)))
+    repo.close()
+
+    app.run()
+
+    assert not app.exception
+    day_by_day = app.tabs[3]
+    assert [s.value for s in day_by_day.subheader] == [
+        "Dzień po dniu: październik 2026",
+        "Dzień: 31.10.2026",
+        "Typowa doba: październik 2026",
+    ]
+    assert any("Typowa doba potrzebuje godzin" in i.value for i in day_by_day.info)
 
 
 def _active_tab(app: AppTest) -> str:
@@ -549,12 +591,19 @@ def _home_with_profile(first: date, last: date) -> None:
     repo.close()
 
 
-def test_overdue_hourly_profile_reminds_about_a_new_report_in_overview_and_day_by_day(
+def _home_with_profile_then_daily_totals(first: date, last_hourly: date, last: date) -> None:
+    _home_with_profile(first, last_hourly)
+    repo = SqliteRepository(database_path())
+    repo.add_daily_totals(daily_totals(last_hourly + timedelta(days=1), last))
+    repo.close()
+
+
+def test_overdue_elicznik_data_remind_about_a_new_export_in_overview_and_day_by_day(
     app: AppTest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Dzień po progu Zaległego Profilu godzinowego, licząc od ostatniego pełnego dnia.
-    monkeypatch.setenv(TODAY_ENV, str(date(2026, 11, 1) + timedelta(PROFILE_OVERDUE_DAYS + 1)))
-    _home_with_profile(date(2026, 9, 22), date(2026, 11, 1))
+    # Dzień po progu Zaległych danych z eLicznika, licząc od ostatniego dnia z Sumą dzienną.
+    monkeypatch.setenv(TODAY_ENV, str(date(2026, 11, 1) + timedelta(ELICZNIK_OVERDUE_DAYS + 1)))
+    _home_with_profile_then_daily_totals(date(2026, 9, 22), date(2026, 10, 20), date(2026, 11, 1))
     app.query_params["okres"] = "caly"
 
     app.run()
@@ -562,21 +611,21 @@ def test_overdue_hourly_profile_reminds_about_a_new_report_in_overview_and_day_b
     assert not app.exception
     overview = app.tabs[0]
     reminder = [h.proto.body for h in overview.get("html") if "eLicznika" in h.proto.body]
-    assert len(reminder) == 1 and "kończy się 01.11.2026" in reminder[0]
-    assert "Raport wartości godzinowych" in reminder[0]
-    assert any("kończy się 01.11.2026" in w.value for w in app.tabs[3].warning)
+    assert len(reminder) == 1 and "kończą się 01.11.2026" in reminder[0]
+    assert "eksport z eLicznika" in reminder[0]
+    assert any("kończą się 01.11.2026" in w.value for w in app.tabs[3].warning)
 
-    app.button(key="profile_import").click().run()
+    app.button(key="elicznik_import").click().run()
 
     assert not app.exception
     assert "Wgraj pliki" in [t.value for t in app.title]
 
 
-def test_hourly_profile_on_the_overdue_threshold_shows_no_reminder(
+def test_elicznik_data_on_the_overdue_threshold_show_no_reminder(
     app: AppTest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Dokładnie próg dni od ostatniego pełnego dnia to jeszcze nie Zaległy Profil godzinowy.
-    monkeypatch.setenv(TODAY_ENV, str(date(2026, 11, 1) + timedelta(PROFILE_OVERDUE_DAYS)))
+    # Dokładnie próg dni od ostatniego pełnego dnia to jeszcze nie Zaległe dane z eLicznika.
+    monkeypatch.setenv(TODAY_ENV, str(date(2026, 11, 1) + timedelta(ELICZNIK_OVERDUE_DAYS)))
     _home_with_profile(date(2026, 9, 22), date(2026, 11, 1))
     app.query_params["okres"] = "caly"
 

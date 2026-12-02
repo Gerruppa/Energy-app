@@ -18,8 +18,8 @@ from pv_app.features.day_by_day.chart import (
     series,
     typical_day_figure,
 )
+from pv_app.features.elicznik_status import elicznik_status, reminder_text
 from pv_app.features.navigation import open_import
-from pv_app.features.profile_status import profile_status, reminder_text
 from pv_app.features.visibility import shows_day_by_day
 from pv_app.storage.repository import Repository
 
@@ -31,7 +31,7 @@ BALANCING_HELP = (
 DAYS_CHART_KEY = "day_by_day_days"
 SELECTED_DAY_KEY = "day_by_day_selected"
 """Klucz ``st.session_state``: kliknięty dzień; poza Okresem widoku pokazany jest dzień domyślny."""
-SOURCE_NOTE = "Z Raportu wartości godzinowych (eLicznik Tauron Dystrybucji)."
+SOURCE_NOTE = "Z eLicznika Tauron Dystrybucji (eksport albo Raport wartości godzinowych)."
 
 
 class DayByDayFeature:
@@ -49,27 +49,27 @@ class DayByDayFeature:
         if view is None or not view.days:
             if not reminded:
                 st.info(
-                    f"Brak Profilu godzinowego za {label}. Wgraj nowszy Raport wartości "
-                    "godzinowych na stronie „Wgraj pliki”."
+                    f"Brak danych z eLicznika za {label}. Wgraj nowszy eksport z eLicznika "
+                    "na stronie „Wgraj pliki”."
                 )
             return
         shown = series(context.metering_point.net_metering)
         selected = _render_days(view, shown, label)
         day = view.find(selected) if selected is not None else None
         if day is not None:
-            _render_hours(day, shown)
+            _render_day(day, shown)
         _render_typical_day(view, shown, label)
 
 
 def _render_reminder(context: FeatureContext) -> bool:
-    """Przypomnienie o nowym Raporcie, gdy Profil jest zaległy, a Okres widoku sięga za jego
-    koniec; zwraca, czy je pokazano."""
-    status = profile_status(context.repository, context.metering_point.ppe_number, context.today)
+    """Przypomnienie o nowym eksporcie, gdy dane z eLicznika są zaległe, a Okres widoku sięga
+    za ich koniec; zwraca, czy je pokazano."""
+    status = elicznik_status(context.repository, context.metering_point.ppe_number, context.today)
     if status is None or not status.reminds_in(context.view_period.dates):
         return False
     text, button = st.columns([3, 1], vertical_alignment="center")
     text.warning(reminder_text(status), icon="⚠")
-    button.button("Wgraj Raport", on_click=open_import, key="day_by_day_import")
+    button.button("Wgraj pliki", on_click=open_import, key="day_by_day_import")
     return True
 
 
@@ -78,8 +78,8 @@ def _render_days(view: DayByDay, shown: Sequence[Series], label: str) -> date | 
     st.subheader(
         f"Dzień po dniu: {label}",
         help=" i ".join(f"**{s.label}** ({s.direction})" for s in shown)
-        + f" każdego dnia. {BALANCING_HELP} Kreskowany słupek: Profil nie ma wszystkich godzin "
-        "tego dnia.",
+        + f" każdego dnia. {BALANCING_HELP} Kreskowany słupek: brak pełnych danych tego dnia "
+        "(ani pełnej doby godzin, ani Sumy dziennej z eksportu).",
     )
     clicked = st.session_state.get(SELECTED_DAY_KEY)
     selected = clicked if clicked is not None and view.find(clicked) else view.default_day
@@ -90,10 +90,10 @@ def _render_days(view: DayByDay, shown: Sequence[Series], label: str) -> date | 
         on_select=_select_clicked_day,
         selection_mode="points",
     )
-    incomplete = sum(1 for d in view.days if not d.complete)
-    note = "Kliknij dzień, żeby zobaczyć jego godziny niżej."
+    incomplete = sum(1 for d in view.days if not d.has_daily_total)
+    note = "Kliknij dzień, żeby zobaczyć go niżej."
     if incomplete:
-        note += f" Dni bez pełnego Profilu (kreskowane): {incomplete}."
+        note += f" Dni bez pełnych danych (kreskowane): {incomplete}."
     st.caption(f"{note} {SOURCE_NOTE}")
     return selected
 
@@ -107,27 +107,45 @@ def _select_clicked_day() -> None:
         st.session_state[SELECTED_DAY_KEY] = date.fromisoformat(str(clicked))
 
 
-def _render_hours(day: Day, shown: Sequence[Series]) -> None:
+def _render_day(day: Day, shown: Sequence[Series]) -> None:
+    """Kliknięty dzień: jego godziny, a bez nich sama Suma dzienna z notką."""
+    if not day.hours:
+        st.subheader(f"Dzień: {fmt.day(day.day)}")
+        if day.total is None:
+            st.info("Brak danych z eLicznika tego dnia.")
+            return
+        st.caption(" · ".join(amounts(shown, day, 1)))
+        st.info(
+            "Godzin tego dnia brak: wgrano Sumę dzienną z dziennego eksportu eLicznika. "
+            "Godziny pokaże godzinowy eksport albo Raport wartości godzinowych."
+        )
+        return
     st.subheader(
         f"Godzina po godzinie: {fmt.day(day.day)}",
         help="Każdy słupek to jedna godzina; oś pokazuje jej początek, a podpowiedź cały "
         f"przedział. W dniu zmiany czasu doba ma 23 albo 25 godzin. {BALANCING_HELP}",
     )
-    if not day.hours:
-        st.info("Profil godzinowy nie ma żadnej godziny tego dnia.")
-        return
     st.plotly_chart(hours_figure(day.hours, shown), config={"displayModeBar": False})
     totals = " · ".join(amounts(shown, day, 1))
-    if not day.complete:
+    if not day.complete_hours:
         totals += f" · niepełny Profil: {day.hour_count} z {day.expected_hours} godzin"
+        if day.has_daily_total:
+            totals += " (suma dnia z dziennego eksportu)"
     st.caption(totals)
 
 
 def _render_typical_day(view: DayByDay, shown: Sequence[Series], label: str) -> None:
     st.subheader(
         f"Typowa doba: {label}",
-        help=f"Średnio w każdej godzinie doby, ze wszystkich dni Okresu widoku. {BALANCING_HELP}",
+        help="Średnio w każdej godzinie doby, ze wszystkich dni Okresu widoku, które mają "
+        f"godziny. {BALANCING_HELP}",
     )
+    if not view.typical_day:
+        st.info(
+            "Typowa doba potrzebuje godzin, a w tym okresie są tylko Sumy dzienne. Wgraj "
+            "godzinowy eksport z eLicznika, żeby ją zobaczyć."
+        )
+        return
     st.plotly_chart(
         typical_day_figure(view.typical_day, shown, label),
         config={"displayModeBar": False},

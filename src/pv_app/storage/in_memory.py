@@ -147,6 +147,10 @@ class InMemoryRepository:
     def has_daily_totals(self, ppe_number: str) -> bool:
         return any(t.ppe_number == ppe_number for t in self._daily_totals.values())
 
+    def daily_export_days(self, ppe_number: str) -> DateRange | None:
+        days = [t.day for t in self._daily_totals.values() if t.ppe_number == ppe_number]
+        return DateRange(min(days), max(days)) if days else None
+
     def clear_documents(self) -> None:
         self._invoices = []
         self._debit_notes = []

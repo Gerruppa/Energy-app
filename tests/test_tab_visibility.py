@@ -1,9 +1,10 @@
 """Reguły widoczności zakładek (``is_available``) na Repository w pamięci."""
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
+from factories import daily_totals
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.features import available_features
@@ -47,6 +48,17 @@ def test_energy_store_tab_only_with_net_metering() -> None:
     assert titles(repository, FLAT) == ["Przegląd", "Koszty i Faktury"]
     assert shows_energy_store(repository, HOME)
     assert not shows_energy_store(repository, FLAT)
+
+
+def test_day_by_day_also_after_daily_totals_alone_are_uploaded() -> None:
+    repository = InMemoryRepository()
+
+    repository.add_daily_totals(
+        daily_totals(date(2026, 10, 1), date(2026, 10, 2), ppe=HOME.ppe_number)
+    )
+
+    assert shows_day_by_day(repository, HOME)
+    assert not shows_day_by_day(repository, FLAT)
 
 
 def test_day_by_day_after_hourly_profile_of_that_metering_point_is_uploaded() -> None:

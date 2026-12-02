@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import (
     Amount,
@@ -206,3 +207,20 @@ def days(
                 readings.append(reading(hour_end, imported, exported, extra=True))
         day += timedelta(days=1)
     return readings
+
+
+def daily_totals(
+    first: date, last: date, imported: str = "12", exported: str = "6", *, ppe: str = HOME
+) -> list[DailyTotal]:
+    """Sumy dzienne z dziennego Eksportu eLicznika od ``first`` do ``last`` (bez godzin)."""
+    return [
+        DailyTotal(
+            ppe_number=ppe,
+            day=first + timedelta(days=n),
+            imported_kwh=Decimal(imported),
+            exported_kwh=Decimal(exported),
+            unbalanced_imported_kwh=Decimal(imported) * 2,
+            unbalanced_exported_kwh=Decimal(exported) * 2,
+        )
+        for n in range((last - first).days + 1)
+    ]

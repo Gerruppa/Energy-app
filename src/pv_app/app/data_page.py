@@ -1,5 +1,5 @@
-"""Strona „Dane” wybranego PPE: oś czasu Faktur (kompletność i wiarygodność danych), Profil
-godzinowy a Faktury, usunięcie Faktury i przebudowa bazy z archiwum plików.
+"""Strona „Dane” wybranego PPE: oś czasu Faktur (kompletność i wiarygodność danych), dane
+z eLicznika a Faktury, usunięcie Faktury i przebudowa bazy z archiwum plików.
 
 Otwierana z paska bocznego, nie jest zakładką: narzędzia porządkowe są dla osoby, która wgrywa
 pliki, a nie dla oglądających dashboard.
@@ -245,24 +245,24 @@ def _difference(comparison: EnergyComparison | None) -> str:
 def _status(period: PeriodComparison) -> str:
     if period.missing_days:
         days = "dnia" if period.missing_days == 1 else "dni"
-        return f"brakuje {period.missing_days} {days} w Profilu godzinowym"
+        return f"brakuje {period.missing_days} {days} w danych z eLicznika"
     return "🔴 do sprawdzenia" if period.to_check else "🟢 zgodne"
 
 
 def _both(comparison: EnergyComparison | None) -> str:
-    """„120,0 / 121,5 kWh”: z Faktury, z Profilu godzinowego."""
+    """„120,0 / 121,5 kWh”: z Faktury, z eLicznika."""
     if comparison is None:
         return ""
     invoice = _kwh(comparison.invoice_kwh).removesuffix(" kWh")
-    return f"{invoice} / {_kwh(comparison.profile_kwh)}"
+    return f"{invoice} / {_kwh(comparison.elicznik_kwh)}"
 
 
 def _comparison_entry(period: PeriodComparison) -> dict[str, object]:
     return {
         "Okres rozliczeniowy": fmt.period(period.period),
-        "Energia pobrana: Faktura / Profil": _both(period.imported),
+        "Energia pobrana: Faktura / eLicznik": _both(period.imported),
         "Różnica pobranej": _difference(period.imported),
-        "Energia oddana: Faktura / Profil": _both(period.exported),
+        "Energia oddana: Faktura / eLicznik": _both(period.exported),
         "Różnica oddanej": _difference(period.exported),
         "Porównanie": _status(period),
     }
@@ -276,7 +276,7 @@ def _to_check_message(period: PeriodComparison) -> str:
     ]
     causes = [
         "granice okresu (Faktura liczy od odczytu licznika, który nie musi przypadać o północy)",
-        "brakujące albo powtórzone godziny w Raporcie wartości godzinowych",
+        "brakujące albo powtórzone godziny w danych z eLicznika",
     ]
     if period.basis is SettlementBasis.ESTIMATED_READING:
         causes.insert(0, "odczyt szacunkowy: Tauron oszacował stan licznika na tej Fakturze")
@@ -284,32 +284,33 @@ def _to_check_message(period: PeriodComparison) -> str:
         causes.append("odczyt szacunkowy na sąsiedniej Fakturze, wyrównany w tym okresie")
     return (
         f"Do sprawdzenia: {fmt.period(period.period)}, Faktura {period.invoice_number} "
-        f"({fmt.source(period.energy_source)}): Profil godzinowy różni się o "
+        f"({fmt.source(period.energy_source)}): eLicznik różni się o "
         f"{'; '.join(parts)}. Możliwe przyczyny: {'; '.join(causes)}."
     )
 
 
 def _render_profile_comparison(comparison: ProfileComparison) -> None:
-    st.subheader("Profil godzinowy a Faktury")
+    st.subheader("Dane z eLicznika a Faktury")
     st.caption(
-        "Energia pobrana i oddana z Faktury obok sum Profilu godzinowego po Zbilansowaniu "
-        "godzinowym, dla każdego Okresu rozliczeniowego (bez Faktur zastąpionych). Liczby "
-        "na dashboardzie biorą kWh z Faktur; różnicy nie wyrównujemy, tylko ją pokazujemy. "
+        "Energia pobrana i oddana z Faktury obok Sum dziennych z eLicznika (pełne doby Profilu "
+        "godzinowego albo dzienny eksport) po Zbilansowaniu godzinowym, dla każdego Okresu "
+        "rozliczeniowego (bez Faktur zastąpionych). Liczby na dashboardzie biorą kWh "
+        "z Faktur; różnicy nie wyrównujemy, tylko ją pokazujemy. "
         f"Różnica powyżej {fmt.decimal_pl(THRESHOLD_PERCENT)}% oznacza okres do sprawdzenia."
     )
     if comparison.periods:
         st.dataframe([_comparison_entry(p) for p in reversed(comparison.periods)], hide_index=True)
     else:
         st.info(
-            "Wszystkie Okresy rozliczeniowe kończą się przed pierwszym dniem Profilu godzinowego."
+            "Wszystkie Okresy rozliczeniowe kończą się przed pierwszym dniem danych z eLicznika."
         )
     for period in comparison.periods:
         if period.to_check:
             st.warning(_to_check_message(period))
-    if comparison.before_profile:
+    if comparison.before_elicznik:
         st.caption(
-            f"Okresy rozliczeniowe sprzed pierwszego dnia Profilu godzinowego: "
-            f"{comparison.before_profile} (pominięte)."
+            f"Okresy rozliczeniowe sprzed pierwszego dnia danych z eLicznika: "
+            f"{comparison.before_elicznik} (pominięte)."
         )
 
 

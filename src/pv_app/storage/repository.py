@@ -123,6 +123,11 @@ class Repository(Protocol):
         """Czy PPE ma choć jedną Sumę dzienną z dziennego Eksportu eLicznika."""
         ...
 
+    def daily_export_days(self, ppe_number: str) -> DateRange | None:
+        """Od pierwszego do ostatniego dnia z Sumą dzienną z dziennego Eksportu eLicznika PPE
+        (jak ``hourly_profile_days``); ``None`` bez Sum z eksportu."""
+        ...
+
     def clear_documents(self) -> None:
         """Usuwa Faktury, Noty obciążeniowe, wpisy wgranych plików, Profil godzinowy i Sumy
         dzienne przed przebudową bazy z archiwum; PPE i ich ustawienia zostają."""

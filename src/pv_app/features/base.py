@@ -55,15 +55,26 @@ def invoice_extent(repository: Repository, ppe_number: str) -> DateRange | None:
     return DateRange(min(p.start for p in periods), max(p.end for p in periods))
 
 
+def _span(ranges: tuple[DateRange | None, ...]) -> DateRange | None:
+    """Od najwcześniejszego początku do najpóźniejszego końca zakresów; ``None`` bez żadnego."""
+    present = [r for r in ranges if r is not None]
+    if not present:
+        return None
+    return DateRange(min(r.start for r in present), max(r.end for r in present))
+
+
+def elicznik_extent(repository: Repository, ppe_number: str) -> DateRange | None:
+    """Od pierwszego do ostatniego dnia z danymi z eLicznika PPE: Profil godzinowy i Sumy
+    dzienne z dziennego Eksportu eLicznika razem; ``None`` bez obu."""
+    return _span(
+        (repository.hourly_profile_days(ppe_number), repository.daily_export_days(ppe_number))
+    )
+
+
 def view_extent(repository: Repository, ppe_number: str) -> DateRange | None:
-    """Zakres Faktur i Profilu godzinowego PPE razem; ``None`` bez obu.
+    """Zakres Faktur i danych z eLicznika PPE razem; ``None`` bez obu.
 
     Granice przełącznika Okresu widoku (strzałki ◀ ▶): dni po ostatniej Fakturze są dostępne,
-    gdy Profil godzinowy je obejmuje. Widok na start dalej liczy się z ``invoice_extent``."""
-    invoices = invoice_extent(repository, ppe_number)
-    ranges = [invoices] if invoices is not None else []
-    if (profile := repository.hourly_profile_days(ppe_number)) is not None:
-        ranges.append(profile)
-    if not ranges:
-        return None
-    return DateRange(min(r.start for r in ranges), max(r.end for r in ranges))
+    gdy Profil godzinowy albo Sumy dzienne je obejmują. Widok na start dalej liczy się
+    z ``invoice_extent``."""
+    return _span((invoice_extent(repository, ppe_number), elicznik_extent(repository, ppe_number)))

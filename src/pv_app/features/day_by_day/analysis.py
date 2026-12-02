@@ -1,4 +1,7 @@
-"""Dzień po dniu: Profil godzinowy PPE w Okresie widoku.
+"""Dzień po dniu: dane z eLicznika PPE w Okresie widoku.
+
+Dzień ma Sumę dzienną (z pełnej doby Profilu godzinowego albo z dziennego Eksportu eLicznika)
+i godziny, gdy Profil godzinowy je ma; dzień z samą Sumą dzienną nie ma godzin.
 
 Wszystkie ilości po Zbilansowaniu godzinowym, czyli te same, które rozlicza Faktura; ilości przed
 zbilansowaniem nie są pokazywane. Godzina jest oznaczona końcem: ``0:00`` zamyka poprzedni dzień.
@@ -9,8 +12,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.hourly_profile import HourlyReading, hours_in_day
-from pv_app.features.base import Filters
+from pv_app.domain.invoice import DateRange
+from pv_app.features.base import Filters, elicznik_extent
 from pv_app.storage.repository import Repository
 
 
@@ -43,18 +48,25 @@ class Hour:
 
 @dataclass(frozen=True)
 class Day:
-    """Dzień w Okresie widoku: suma jego godzin z Profilu godzinowego."""
+    """Dzień w Okresie widoku: jego Suma dzienna, a bez niej suma godzin, które są."""
 
     day: date
     hours: tuple[Hour, ...]
-    """Godziny dnia od najwcześniejszej; pusta krotka, gdy Profil nie ma żadnej godziny dnia."""
+    """Godziny dnia od najwcześniejszej; pusta krotka, gdy Profil nie ma żadnej godziny dnia
+    (także dzień z samą Sumą dzienną)."""
+    total: DailyTotal | None = None
+    """Suma dzienna dnia; ``None`` dla dnia bez żadnych danych i z niepełną dobą bez Sumy."""
 
     @property
     def imported_kwh(self) -> Decimal:
+        if self.total is not None:
+            return self.total.imported_kwh
         return sum((h.imported_kwh for h in self.hours), Decimal(0))
 
     @property
     def exported_kwh(self) -> Decimal:
+        if self.total is not None:
+            return self.total.exported_kwh
         return sum((h.exported_kwh for h in self.hours), Decimal(0))
 
     @property
@@ -67,9 +79,19 @@ class Day:
         return hours_in_day(self.day)
 
     @property
-    def complete(self) -> bool:
-        """Profil ma wszystkie godziny tego dnia."""
+    def has_daily_total(self) -> bool:
+        """Dzień ma Sumę dzienną: pełną dobę Profilu godzinowego albo Sumę z dziennego eksportu.
+        Inny dzień jest kreskowany."""
+        return self.total is not None
+
+    @property
+    def complete_hours(self) -> bool:
+        """Profil godzinowy ma wszystkie godziny tego dnia."""
         return self.hour_count == self.expected_hours
+
+    @property
+    def has_data(self) -> bool:
+        return self.total is not None or bool(self.hours)
 
 
 @dataclass(frozen=True)
@@ -85,16 +107,16 @@ class TypicalHour:
 @dataclass(frozen=True)
 class DayByDay:
     days: tuple[Day, ...]
-    """Dni Okresu widoku, które Profil godzinowy obejmuje (od jego pierwszego do ostatniego dnia
-    w tym okresie), od najstarszego; dzień bez żadnej godziny też ma wpis. Pusta, gdy Profil
-    nie sięga Okresu widoku."""
+    """Dni Okresu widoku, które dane z eLicznika obejmują (od ich pierwszego do ostatniego dnia
+    w tym okresie), od najstarszego; dzień bez żadnych danych też ma wpis. Pusta, gdy dane nie
+    sięgają Okresu widoku."""
     typical_day: tuple[TypicalHour, ...]
-    """Typowa doba: 24 godziny; pusta bez dni."""
+    """Typowa doba: 24 godziny, tylko z dni z godzinami; pusta bez nich."""
 
     @property
     def default_day(self) -> date | None:
-        """Dzień pokazany na start: ostatni w Okresie widoku z jakąkolwiek godziną Profilu."""
-        return next((d.day for d in reversed(self.days) if d.hours), None)
+        """Dzień pokazany na start: ostatni w Okresie widoku z jakimikolwiek danymi."""
+        return next((d.day for d in reversed(self.days) if d.has_data), None)
 
     @property
     def surplus_hours(self) -> tuple[tuple[int, int], ...]:
@@ -143,21 +165,29 @@ def _typical_day(days: list[Day]) -> tuple[TypicalHour, ...]:
 
 
 def day_by_day(repository: Repository, filters: Filters) -> DayByDay | None:
-    """Profil godzinowy PPE w Okresie widoku; ``None``, gdy PPE nie ma Profilu godzinowego."""
-    readings = repository.list_hourly_readings(filters.ppe_number)
-    if not readings:
+    """Dane z eLicznika PPE w Okresie widoku; ``None``, gdy PPE nie ma ani Profilu godzinowego,
+    ani Sum dziennych."""
+    extent = elicznik_extent(repository, filters.ppe_number)
+    if extent is None:
         return None
-    by_day: dict[date, list[Hour]] = defaultdict(list)
-    for reading in readings:
-        by_day[reading.day].append(_hour(reading))
-    first, last = min(by_day), max(by_day)
+    first, last = extent.start, extent.end
     dates = filters.view_period.dates
     if dates is not None:
         first, last = max(first, dates.start), min(last, dates.end)
+    if first > last:
+        return DayByDay((), ())
+    totals = {
+        t.day: t for t in repository.list_daily_totals(filters.ppe_number, DateRange(first, last))
+    }
+    by_day: dict[date, list[Hour]] = defaultdict(list)
+    for reading in repository.list_hourly_readings(filters.ppe_number):
+        if first <= reading.day <= last:
+            by_day[reading.day].append(_hour(reading))
     days = [
         Day(
             day,
             tuple(sorted(by_day.get(day, []), key=lambda h: (h.hour_end, h.extra_hour))),
+            totals.get(day),
         )
         for day in (first + timedelta(days=n) for n in range((last - first).days + 1))
     ]

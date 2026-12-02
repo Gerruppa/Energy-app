@@ -445,6 +445,20 @@ def test_daily_totals_come_back_in_the_date_range(repository: Repository) -> Non
     assert not repository.has_daily_totals("590000000000000003")
 
 
+def test_daily_export_days_span_first_to_last_daily_total_of_the_metering_point(
+    repository: Repository,
+) -> None:
+    assert repository.daily_export_days(HOME.ppe_number) is None
+
+    repository.add_daily_totals(
+        [daily(7, "1"), daily(3, "1"), daily(20, "1", ppe="590000000000000002")]
+    )
+
+    assert repository.daily_export_days(HOME.ppe_number) == DateRange(
+        date(2025, 10, 3), date(2025, 10, 7)
+    )
+
+
 def test_newer_export_replaces_values_of_the_same_day(repository: Repository) -> None:
     repository.add_daily_totals([daily(1, "1.1"), daily(2, "2.2")])
 

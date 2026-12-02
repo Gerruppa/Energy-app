@@ -18,7 +18,7 @@ from pv_app.features.day_by_day.analysis import Day, Hour, TypicalHour, hour_ran
 from pv_app.features.monthly_figure import INK, NET, SUN, nice_scale
 
 INCOMPLETE_PATTERN = "/"
-"""Kreskowanie słupka dnia bez pełnego Profilu godzinowego."""
+"""Kreskowanie słupka dnia bez Sumy dziennej (niepełna doba albo brak danych)."""
 _WEEKDAYS = ("pon", "wt", "śr", "czw", "pt", "sob", "niedz")
 
 
@@ -87,16 +87,20 @@ def _mirrored_axis(figure: go.Figure, shown: Sequence[Series], items: Sequence[_
 
 def _day_hover(day: Day, shown: Sequence[Series]) -> str:
     lines = [f"{_WEEKDAYS[day.day.weekday()]} {fmt.day(day.day)}", *amounts(shown, day, 1)]
-    if not day.complete:
+    if not day.has_data:
+        lines.append("Brak danych z eLicznika")
+    elif not day.has_daily_total:
         lines.append(f"Niepełny Profil: {day.hour_count} z {day.expected_hours} godzin")
-    lines.append("Kliknij, żeby zobaczyć godziny")
+    elif not day.hours:
+        lines.append("Suma dzienna, bez godzin")
+    lines.append("Kliknij, żeby zobaczyć szczegóły")
     return "<br>".join(lines)
 
 
 def days_figure(days: Sequence[Day], shown: Sequence[Series], selected: date | None) -> go.Figure:
-    """Słupek na każdy dzień; dzień bez pełnego Profilu kreskowany, wybrany dzień z obwódką."""
+    """Słupek na każdy dzień; dzień bez Sumy dziennej kreskowany, wybrany dzień z obwódką."""
     hover = [_day_hover(d, shown) for d in days]
-    patterns = ["" if d.complete else INCOMPLETE_PATTERN for d in days]
+    patterns = ["" if d.has_daily_total else INCOMPLETE_PATTERN for d in days]
     outline = [2 if d.day == selected else 0 for d in days]
     figure = go.Figure()
     for s in shown:

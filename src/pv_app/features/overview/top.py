@@ -15,6 +15,7 @@ from pv_app.domain.energy_store import EXPIRING_SOON_MONTHS, Portion
 from pv_app.domain.invoice import SettlementBasis
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
+from pv_app.features.elicznik_status import ElicznikStatus, elicznik_status, reminder_text
 from pv_app.features.navigation import invoice_href, open_import
 from pv_app.features.overview.analysis import StoreTile, store_tile
 from pv_app.features.overview.tiles import (
@@ -31,7 +32,6 @@ from pv_app.features.overview.tiles import (
     next_payment,
     overpayment_signal,
 )
-from pv_app.features.profile_status import ProfileStatus, profile_status, reminder_text
 from pv_app.features.store_expiry import (
     ExpiryOutlook,
     lost_portions,
@@ -104,7 +104,7 @@ STYLE = """
 [class*="st-key-pv_status_"] { border-left: 4px solid; border-radius: 8px;
   padding: 8px 10px 8px 14px; font-size: 15px; }
 .st-key-pv_status_current { border-color: #1e8a4c; background: rgba(30,138,76,.12); }
-.st-key-pv_status_missing, .st-key-pv_status_profile { border-color: #c93c2e;
+.st-key-pv_status_missing, .st-key-pv_status_elicznik { border-color: #c93c2e;
   background: rgba(201,60,46,.12); }
 .st-key-pv_status_estimated { border-color: #e0a200; background: rgba(224,162,0,.16); }
 </style>
@@ -133,9 +133,9 @@ def render_top(context: FeatureContext) -> None:
     status = invoice_status(repository, filters.ppe_number, today)
     if status is not None:
         _render_status(status)
-    profile = profile_status(repository, filters.ppe_number, today)
-    if profile is not None and profile.overdue:
-        _render_profile_reminder(profile)
+    elicznik = elicznik_status(repository, filters.ppe_number, today)
+    if elicznik is not None and elicznik.overdue:
+        _render_elicznik_reminder(elicznik)
     last = last_invoice(repository, filters)
     if last is not None:
         st.html(f'<div class="pv-top"><p class="pv-lede">{lede(last, context)}</p></div>')
@@ -177,12 +177,12 @@ def _render_status(status: InvoiceStatus) -> None:
                 )
 
 
-def _render_profile_reminder(status: ProfileStatus) -> None:
-    """Zaległy Profil godzinowy: przypomnienie o nowym Raporcie z przyciskiem do importu."""
-    with st.container(key="pv_status_profile"):
+def _render_elicznik_reminder(status: ElicznikStatus) -> None:
+    """Zaległe dane z eLicznika: przypomnienie o nowym eksporcie z przyciskiem do importu."""
+    with st.container(key="pv_status_elicznik"):
         text, button = st.columns([3, 1], vertical_alignment="center")
         text.html(f"<span>⚠ {escape(reminder_text(status))}</span>")
-        button.button("Wgraj Raport", on_click=open_import, key="profile_import")
+        button.button("Wgraj pliki", on_click=open_import, key="elicznik_import")
 
 
 def _when(last: LastInvoice) -> str:

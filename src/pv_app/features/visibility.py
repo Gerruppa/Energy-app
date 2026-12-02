@@ -15,8 +15,10 @@ def shows_energy_store(repository: Repository, metering_point: MeteringPoint) ->
 
 
 def shows_day_by_day(repository: Repository, metering_point: MeteringPoint) -> bool:
-    """Dzień po dniu: po wgraniu Profilu godzinowego tego PPE (Raport wartości godzinowych)."""
-    return repository.has_hourly_readings(metering_point.ppe_number)
+    """Dzień po dniu: po wgraniu danych z eLicznika tego PPE (Profil godzinowy albo Sumy
+    dzienne)."""
+    ppe_number = metering_point.ppe_number
+    return repository.has_hourly_readings(ppe_number) or repository.has_daily_totals(ppe_number)
 
 
 def shows_car(repository: Repository, metering_point: MeteringPoint) -> bool:

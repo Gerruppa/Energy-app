@@ -104,11 +104,11 @@ def _render_tabs(repository: Repository, point: MeteringPoint) -> None:
             "rodzaj rozliczenia aplikacja odczytuje z Faktur."
         )
     if shows_day_by_day(repository, point):
-        notes.append("Dzień po dniu: Profil godzinowy jest wgrany.")
+        notes.append("Dzień po dniu: dane z eLicznika są wgrane.")
     else:
         notes.append(
-            "Dzień po dniu pojawi się po wgraniu Raportu wartości godzinowych "
-            "z eLicznika (plik xlsx od Tauron Dystrybucji) na stronie „Wgraj pliki”."
+            "Dzień po dniu pojawi się po wgraniu danych z eLicznika (eksport CSV godzinowy "
+            "albo dzienny, albo Raport wartości godzinowych xlsx) na stronie „Wgraj pliki”."
         )
     if shows_car(repository, point):
         notes.append("Auto (w przygotowaniu): ładowanie auta jest włączone.")
