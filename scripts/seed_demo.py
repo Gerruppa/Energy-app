@@ -69,16 +69,12 @@ def _kwh(value: Decimal) -> str:
     return f"{value:.3f}".replace(".", ",")
 
 
-def _days(days: DateRange) -> list[date]:
-    return [days.start + timedelta(days=n) for n in range(days.days)]
-
-
 def demo_hourly_export(days: DateRange) -> UploadedFile:
     """Godzinowy Eksport eLicznika: godzina oznaczona końcem (``24:00`` zamyka dzień), przy
     zmianie czasu na zimowy ``3:00`` dwa razy, na letni bez ``3:00``."""
     rows = ["Data; Strefa; Wartość ;Rodzaj;Status;"]
     for index, kind in enumerate(SERIES):
-        for day in _days(days):
+        for day in days.each_day():
             ends = list(range(1, 25))
             if hours_in_day(day) == 25:
                 ends.insert(3, 3)
@@ -95,7 +91,7 @@ def demo_daily_export(days: DateRange) -> UploadedFile:
     """Dzienny Eksport eLicznika: Suma dzienna jako suma godzin modelu."""
     rows = ["Data; Wartość ;Rodzaj;"]
     for index, kind in enumerate(SERIES):
-        for day in _days(days):
+        for day in days.each_day():
             total = sum((_demo_hour(day, h)[index] for h in range(24)), Decimal(0))
             rows.append(f"{day};{_kwh(total)};{kind};")
     return UploadedFile(f"Demo_dzienny_{days.start}_{days.end}.csv", "\n".join(rows).encode())

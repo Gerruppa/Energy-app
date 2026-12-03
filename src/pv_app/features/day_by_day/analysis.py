@@ -189,6 +189,6 @@ def day_by_day(repository: Repository, filters: Filters) -> DayByDay | None:
             tuple(sorted(by_day.get(day, []), key=lambda h: (h.hour_end, h.extra_hour))),
             totals.get(day),
         )
-        for day in (first + timedelta(days=n) for n in range((last - first).days + 1))
+        for day in DateRange(first, last).each_day()
     ]
     return DayByDay(tuple(days), _typical_day(days))

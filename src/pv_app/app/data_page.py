@@ -17,6 +17,13 @@ from pv_app.domain.invoice import SettlementBasis
 from pv_app.domain.view_period import month_index, month_label
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
+from pv_app.features.elicznik_comparison.analysis import (
+    THRESHOLD_PERCENT,
+    ElicznikComparison,
+    EnergyComparison,
+    PeriodComparison,
+    elicznik_comparison,
+)
 from pv_app.features.invoice_timeline.analysis import (
     InvoiceTimeline,
     TimelinePeriod,
@@ -24,13 +31,6 @@ from pv_app.features.invoice_timeline.analysis import (
 )
 from pv_app.features.invoice_timeline.chart import timeline_figure
 from pv_app.features.navigation import open_invoice
-from pv_app.features.profile_comparison.analysis import (
-    THRESHOLD_PERCENT,
-    EnergyComparison,
-    PeriodComparison,
-    ProfileComparison,
-    profile_comparison,
-)
 from pv_app.storage.archive import FileArchive
 
 DATA_PAGE = "data_page"
@@ -87,9 +87,9 @@ def render_data_page(context: FeatureContext, archive: FileArchive) -> None:
     else:
         _render_timeline(timeline, today)
         _render_invoices(context, archive, timeline)
-        comparison = profile_comparison(context.repository, point.ppe_number)
+        comparison = elicznik_comparison(context.repository, point.ppe_number)
         if comparison is not None:
-            _render_profile_comparison(comparison)
+            _render_elicznik_comparison(comparison)
     _render_rebuild(context, archive)
 
 
@@ -289,7 +289,7 @@ def _to_check_message(period: PeriodComparison) -> str:
     )
 
 
-def _render_profile_comparison(comparison: ProfileComparison) -> None:
+def _render_elicznik_comparison(comparison: ElicznikComparison) -> None:
     st.subheader("Dane z eLicznika a Faktury")
     st.caption(
         "Energia pobrana i oddana z Faktury obok Sum dziennych z eLicznika (pełne doby Profilu "

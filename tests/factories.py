@@ -196,8 +196,7 @@ def days(
     """Pełne doby od ``first`` do ``last``: godziny „1:00” … „0:00” następnego dnia, w dniu
     zmiany czasu 23 albo 25 godzin."""
     readings: list[HourlyReading] = []
-    day = first
-    while day <= last:
+    for day in DateRange(first, last).each_day():
         for hour in range(1, 25):
             hour_end = datetime(day.year, day.month, day.day) + timedelta(hours=hour)
             if day == date(2026, 3, 29) and hour == 2:
@@ -205,7 +204,6 @@ def days(
             readings.append(reading(hour_end, imported, exported))
             if day == date(2026, 10, 25) and hour == 3:
                 readings.append(reading(hour_end, imported, exported, extra=True))
-        day += timedelta(days=1)
     return readings
 
 
@@ -216,11 +214,11 @@ def daily_totals(
     return [
         DailyTotal(
             ppe_number=ppe,
-            day=first + timedelta(days=n),
+            day=day,
             imported_kwh=Decimal(imported),
             exported_kwh=Decimal(exported),
             unbalanced_imported_kwh=Decimal(imported) * 2,
             unbalanced_exported_kwh=Decimal(exported) * 2,
         )
-        for n in range((last - first).days + 1)
+        for day in DateRange(first, last).each_day()
     ]

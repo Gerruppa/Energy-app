@@ -7,7 +7,7 @@ rozlicza Faktura.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 from pv_app.domain.daily_total import DailyTotal
@@ -73,7 +73,7 @@ class PeriodComparison:
 
 
 @dataclass(frozen=True)
-class ProfileComparison:
+class ElicznikComparison:
     """Dane z eLicznika PPE obok jego Faktur."""
 
     periods: tuple[PeriodComparison, ...]
@@ -85,13 +85,9 @@ class ProfileComparison:
     z eLicznika (tylko policzone, bez wiersza: dla tych lat danych zwykle nie ma)."""
 
 
-def _period_days(period: DateRange) -> list[date]:
-    return [period.start + timedelta(days=n) for n in range(period.days)]
-
-
 def _compare(invoice: Invoice, totals: dict[date, DailyTotal]) -> PeriodComparison:
     period = invoice.header.billing_period
-    period_days = _period_days(period)
+    period_days = period.each_day()
     covered = [totals[d] for d in period_days if d in totals]
     missing = len(period_days) - len(covered)
     imported = exported = None
@@ -114,7 +110,7 @@ def _compare(invoice: Invoice, totals: dict[date, DailyTotal]) -> PeriodComparis
     )
 
 
-def profile_comparison(repository: Repository, ppe_number: str) -> ProfileComparison | None:
+def elicznik_comparison(repository: Repository, ppe_number: str) -> ElicznikComparison | None:
     """Porównanie dla PPE; ``None``, gdy PPE nie ma ani Profilu godzinowego, ani Sum dziennych."""
     extent = elicznik_extent(repository, ppe_number)
     if extent is None:
@@ -130,7 +126,7 @@ def profile_comparison(repository: Repository, ppe_number: str) -> ProfileCompar
             max(i.header.billing_period.end for i in compared),
         )
         totals = {t.day: t for t in repository.list_daily_totals(ppe_number, days)}
-    return ProfileComparison(
+    return ElicznikComparison(
         tuple(_compare(i, totals) for i in compared),
         before_elicznik=len(counted) - len(compared),
     )

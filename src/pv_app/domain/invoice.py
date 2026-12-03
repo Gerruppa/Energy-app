@@ -1,7 +1,7 @@
 """Faktura i jej części, tak jak je podaje Tauron; pojęcia z ``GLOSSARY.md``."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
@@ -23,6 +23,10 @@ class DateRange:
     @property
     def days(self) -> int:
         return (self.end - self.start).days + 1
+
+    def each_day(self) -> list[date]:
+        """Kolejne dni od ``start`` do ``end`` włącznie."""
+        return [self.start + timedelta(days=n) for n in range(self.days)]
 
     def overlaps(self, other: "DateRange") -> bool:
         """Zakresy mają choć jeden wspólny dzień."""
