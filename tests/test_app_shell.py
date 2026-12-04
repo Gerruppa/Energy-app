@@ -386,6 +386,20 @@ def test_year_summary_in_page_address_shows_summary_instead_of_tabs(app: AppTest
     assert "Dane z Faktur do 31.10.2026" in " ".join(m.value for m in app.markdown)
 
 
+def test_year_summary_has_energy_store_balance_of_the_year(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["podsumowanie"] = "2026"
+
+    app.run()
+
+    assert not app.exception
+    assert "Magazyn energii w roku" in [h.value for h in app.subheader]
+    text = " ".join(m.value for m in app.markdown)
+    assert "Stan na start" in text and "Stan na koniec" in text
+    assert "Udział Sprzedawcy" in text
+    assert "Szacunek od stanu na 31.10.2026" in text
+
+
 def test_year_summary_second_page_has_charts_month_table_and_sources(app: AppTest) -> None:
     _home_with_invoices_of_2026()
     app.query_params["podsumowanie"] = "2026"
@@ -393,7 +407,8 @@ def test_year_summary_second_page_has_charts_month_table_and_sources(app: AppTes
     app.run()
 
     assert not app.exception
-    assert len(app.get("plotly_chart")) == 2
+    assert len(app.get("plotly_chart")) == 3
+    assert "Magazyn energii na koniec miesiąca" in [h.value for h in app.subheader]
     table = next(m.value for m in app.markdown if "| Miesiąc |" in m.value)
     assert "Oddane" in table
     assert "| październik | 100 kWh |" in table
@@ -421,6 +436,8 @@ def test_year_summary_without_net_metering_has_no_exported_energy_tile(app: AppT
     table = next(m.value for m in app.markdown if "| Miesiąc |" in m.value)
     assert "Oddane" not in table and "Magazynu" not in table
     assert "Energia pobrana z sieci miesięcznie" in [h.value for h in app.subheader]
+    assert not any("Magazyn energii" in h.value for h in app.subheader)
+    assert len(app.get("plotly_chart")) == 2
 
 
 def test_year_summary_button_shows_for_year_view_period_and_opens_the_summary(

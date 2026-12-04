@@ -97,6 +97,15 @@ class _ImportedHistory:
         return ImportedEstimate(total, year_earlier)
 
 
+def daily_imported(
+    repository: Repository, ppe_number: str, as_of: date, month: int
+) -> ImportedEstimate:
+    """Szacunek Energii pobranej na dzień w ``month`` dla stanu z dnia ``as_of``, tak jak
+    w ``ExpiryOutlook.daily_imported_kwh``; Podsumowanie roku przelicza nim Wygaśnięcia na
+    dni."""
+    return _ImportedHistory(History(repository, ppe_number), as_of).daily(month)
+
+
 def expiry_outlook(
     repository: Repository, ppe_number: str, state: StoreState
 ) -> tuple[ExpiryOutlook, ...]:
@@ -134,7 +143,8 @@ def expiry_outlook(
     return tuple(result)
 
 
-def _days(value: Decimal) -> str:
+def days_text(value: Decimal) -> str:
+    """„12 dni”, „1 dzień”, „niecały dzień” (zaokrąglone)."""
     days = int(value.quantize(Decimal(1), ROUND_HALF_UP))
     if days == 0:
         return "niecały dzień"
@@ -158,7 +168,7 @@ def outlook_text(outlook: ExpiryOutlook) -> str:
     if days is None:
         return _lost(outlook)
     return (
-        f"{_lost(outlook)}, to mniej więcej tyle, ile dom pobiera z sieci przez {_days(days)} "
+        f"{_lost(outlook)}, to mniej więcej tyle, ile dom pobiera z sieci przez {days_text(days)} "
         f"{fmt.in_month_name(outlook.month)}"
     )
 

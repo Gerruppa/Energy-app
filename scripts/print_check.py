@@ -62,8 +62,9 @@ INVOICE_READY = """[...document.querySelectorAll("h3")].some(
 """Ostatnia sekcja przed listą Pozycji faktury."""
 SUMMARY_READY = """[...document.querySelectorAll("p")].some(
     p => p.innerText.startsWith("Faktury i Noty obciążeniowe, z których złożono rok"))
-    && document.querySelectorAll(".stPlotlyChart .main-svg").length >= 2"""
-"""Lista źródeł na końcu i oba wykresy."""
+    && document.querySelectorAll(".stPlotlyChart").length >= 2
+    && [...document.querySelectorAll(".stPlotlyChart")].every(c => c.querySelector(".main-svg"))"""
+"""Lista źródeł na końcu i wszystkie wykresy narysowane (z Magazynem energii trzy)."""
 
 
 @dataclass(frozen=True)

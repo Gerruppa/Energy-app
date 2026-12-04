@@ -13,6 +13,7 @@ from decimal import Decimal
 import plotly.graph_objects as go
 import streamlit as st
 
+from pv_app.domain.invoice_checks import ENERGY_BALANCE_TOLERANCE_KWH
 from pv_app.domain.view_period import MONTH_NAMES, ViewPeriod, first_day
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
@@ -23,16 +24,21 @@ from pv_app.features.navigation import close_year_summary
 from pv_app.features.print_style import print_style
 from pv_app.features.year_summary.analysis import (
     DataGaps,
+    StoreYear,
     SummaryMonth,
     YearSummary,
     year_summary,
 )
 
 SECOND_PAGE = "summary-page-2"
+CHART_ROW = "summary-chart-row"
 PRINT_STYLE = print_style(
     "summary-nav",
     extra=f"  .st-key-{SECOND_PAGE} {{ break-before: page; }}\n"
-    "  .stApp .stPlotlyChart { break-inside: avoid; }\n",
+    "  .stApp .stPlotlyChart { break-inside: avoid; }\n"
+    # Koszt i Magazyn energii obok siebie także na papierze (Streamlit zawija kolumny).
+    f'  .st-key-{CHART_ROW} [data-testid="stHorizontalBlock"] {{ display: flex !important; }}\n'
+    f'  .st-key-{CHART_ROW} [data-testid="stColumn"] {{ min-width: 0 !important; }}\n',
 )
 CHART_HEIGHT = 250
 PRINT_INK = "#222"
@@ -53,6 +59,8 @@ TERMS = {
     ),
     "average_price": "Koszt roku podzielony przez Energię pobraną w roku.",
 }
+STORE_FILL = "#f6d58e"
+"""Jasny bursztyn (kolor Magazynu energii) z czarnym obrysem: czytelny w czerni i bieli."""
 
 
 def render_year_summary_page(context: FeatureContext, requested: str) -> None:
@@ -78,6 +86,8 @@ def render_year_summary_page(context: FeatureContext, requested: str) -> None:
     st.markdown(f"**{point.name}** · {point.address}")
     st.markdown(summary.data_gaps_sentence)
     _render_tiles(summary)
+    if summary.energy_store is not None:
+        _render_store(summary.energy_store)
     with st.container(key=SECOND_PAGE):
         _render_charts(summary, point.net_metering)
         _render_month_table(summary, point.net_metering)
@@ -182,6 +192,34 @@ def _render_tiles(summary: YearSummary) -> None:
         )
 
 
+def _minus(kwh: Decimal) -> str:
+    """„−10 kWh”, a zero bez znaku."""
+    shown = fmt.kwh(kwh)
+    return shown if shown == fmt.kwh(Decimal(0)) else f"−{shown}"
+
+
+def _render_store(store: StoreYear) -> None:
+    """Bilans roku Magazynu energii, Udział Sprzedawcy, Wygaśnięcia i zapowiedź (szacunek)."""
+    st.subheader("Magazyn energii w roku")
+    rounding = (
+        f" (stan z Faktury różni się od tego wyliczenia o {fmt.kwh(store.rounding_kwh, 1)}: "
+        "zaokrąglenia Taurona albo Luka między Fakturami)"
+        if store.rounding_kwh.copy_abs() > ENERGY_BALANCE_TOLERANCE_KWH
+        else ""
+    )
+    st.markdown(
+        f"Stan na start ({fmt.day(store.start_as_of)}) **{fmt.kwh(store.start_kwh)}** → "
+        f"przybyło (oddane × Współczynnik opustu) **+{fmt.kwh(store.credited_kwh)}** → "
+        f"pokryło prąd pobrany z sieci **{_minus(store.discount_kwh)}** → "
+        f"wygasło **{_minus(store.expired_kwh)}** → "
+        f"Stan na koniec ({fmt.day(store.end_as_of)}) **{fmt.kwh(store.end_kwh)}**{rounding}."
+    )
+    st.markdown(
+        f"Udział Sprzedawcy: {fmt.kwh(store.seller_share_kwh)} oddanej energii nie trafiło do "
+        f"Magazynu energii. {store.expired_sentence} {store.outlook_sentence}"
+    )
+
+
 def _for_print(figure: go.Figure) -> go.Figure:
     """Wykres do druku: niski, bez interakcji, słupki z obrysem, żeby jasne wypełnienie było
     widać na białym papierze. Pobrane i oddane różnią się kierunkiem i jasnością wypełnienia,
@@ -224,17 +262,57 @@ def _render_charts(summary: YearSummary, net_metering: bool) -> None:
         config={"staticPlot": True},
         key="summary_energy_chart",
     )
-    st.subheader("Koszt miesięcznie")
-    st.plotly_chart(
-        _for_print(cost_figure(chart, compare=True)),
-        config={"staticPlot": True},
-        key="summary_cost_chart",
-    )
+    # Przy net-meteringu koszt i Magazyn energii obok siebie, żeby strona 2 zmieściła się
+    # na jednej kartce A4.
+    store = summary.energy_store
+    row = st.container(key=CHART_ROW)
+    cost_column, store_column = row.columns(2) if store is not None else (row, None)
+    with cost_column:
+        st.subheader("Koszt miesięcznie")
+        st.plotly_chart(
+            _for_print(cost_figure(chart, compare=True)),
+            config={"staticPlot": True},
+            key="summary_cost_chart",
+        )
+    if store_column is not None:
+        assert store is not None
+        with store_column:
+            st.subheader("Magazyn energii na koniec miesiąca")
+            st.plotly_chart(
+                _for_print(_store_figure(store)),
+                config={"staticPlot": True},
+                key="summary_store_chart",
+            )
     st.caption(
         "Miesiąc z własną Fakturą to słupek; Faktura za kilka miesięcy to płaski blok na "
         "wysokości średniej miesięcznej (Faktura podaje tylko sumę). Przerywany kontur: te same "
         "Faktury rok wcześniej. „?” — miesiąc bez Faktury."
     )
+
+
+def _store_figure(store: StoreYear) -> go.Figure:
+    """Stan Magazynu energii z ostatniej Faktury zakończonej do końca miesiąca, jak kafelek
+    w Przeglądzie; liczba nad słupkiem zastępuje kolor w druku."""
+    # Wszystkie 12 miesięcy na osi; miesiąc po ostatniej Fakturze zostaje pusty.
+    months = store.month_ends
+    figure = go.Figure(
+        go.Bar(
+            x=[MONTH_NAMES[m.month % 12][:3] for m in months],
+            y=[float(m.balance_kwh) if m.balance_kwh is not None else None for m in months],
+            marker_color=STORE_FILL,
+            text=[
+                fmt.kwh(m.balance_kwh).removesuffix(" kWh") if m.balance_kwh is not None else ""
+                for m in months
+            ],
+            textfont={"size": 8},
+            textposition="outside",
+            cliponaxis=False,
+            name="Stan na koniec miesiąca",
+        )
+    )
+    figure.update_yaxes(title_text="kWh", rangemode="tozero")
+    figure.update_layout(showlegend=False)
+    return figure
 
 
 def _cells(totals: PeriodTotals, mark: str, with_discount: bool, with_exported: bool) -> list[str]:
