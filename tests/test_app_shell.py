@@ -386,6 +386,23 @@ def test_year_summary_in_page_address_shows_summary_instead_of_tabs(app: AppTest
     assert "Dane z Faktur do 31.10.2026" in " ".join(m.value for m in app.markdown)
 
 
+def test_year_summary_second_page_has_charts_month_table_and_sources(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["podsumowanie"] = "2026"
+
+    app.run()
+
+    assert not app.exception
+    assert len(app.get("plotly_chart")) == 2
+    table = next(m.value for m in app.markdown if "| Miesiąc |" in m.value)
+    assert "Oddane" in table
+    assert "| październik | 100 kWh |" in table
+    assert "| **Razem (10 mies.)** | **1 000 kWh** |" in table
+    assert "Rok wcześniej" in table
+    captions = " ".join(c.value for c in app.caption)
+    assert "Faktury i Noty obciążeniowe, z których złożono rok" in captions
+
+
 def test_year_summary_without_net_metering_has_no_exported_energy_tile(app: AppTest) -> None:
     repo = SqliteRepository(database_path())
     repo.add_metering_point(replace(HOME, net_metering=False))
@@ -401,6 +418,9 @@ def test_year_summary_without_net_metering_has_no_exported_energy_tile(app: AppT
     assert not app.exception
     assert [m.label for m in app.metric] == ["Pobrane z sieci", "Koszt roku", "Cena średnia kWh"]
     assert "Magazynu energii" not in " ".join(c.value for c in app.caption)
+    table = next(m.value for m in app.markdown if "| Miesiąc |" in m.value)
+    assert "Oddane" not in table and "Magazynu" not in table
+    assert "Energia pobrana z sieci miesięcznie" in [h.value for h in app.subheader]
 
 
 def test_year_summary_button_shows_for_year_view_period_and_opens_the_summary(

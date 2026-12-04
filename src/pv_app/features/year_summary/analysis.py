@@ -16,8 +16,20 @@ from pv_app.domain.view_period import (
     last_day,
 )
 from pv_app.features import formatting as fmt
-from pv_app.features.invoice_timeline.analysis import invoice_timeline
-from pv_app.features.monthly import History, InvoiceRef, PeriodTotals, months_of
+from pv_app.features.invoice_timeline.analysis import (
+    InvoiceTimeline,
+    TimelineNote,
+    TimelinePeriod,
+    invoice_timeline,
+)
+from pv_app.features.monthly import (
+    History,
+    InvoiceRef,
+    MonthlyChart,
+    PeriodTotals,
+    build_chart,
+    months_of,
+)
 from pv_app.storage.repository import Repository
 
 
@@ -38,6 +50,26 @@ class DataGaps:
 
 
 @dataclass(frozen=True)
+class SummaryMonth:
+    """Wiersz tabeli 12 miesięcy."""
+
+    month: int
+    """``month_index`` miesiąca."""
+    totals: PeriodTotals | None
+    """Sumy miesiąca z Rozkładu na miesiące; ``None``, gdy Faktury nie obejmują go w całości
+    (wtedy nie wchodzi też do sum roku)."""
+    estimated: bool
+    """Choć jeden dzień miesiąca rozliczony na odczycie szacunkowym 🟡."""
+
+    @property
+    def approximate_parts(self) -> tuple[InvoiceRef, ...]:
+        """Faktury za dłuższy okres, z których miesiąc bierze tylko część (≈)."""
+        if self.totals is None:
+            return ()
+        return tuple(ref for ref in self.totals.invoices if ref.part_of_longer)
+
+
+@dataclass(frozen=True)
 class YearSummary:
     year: int
     current: PeriodTotals
@@ -45,6 +77,15 @@ class YearSummary:
     year_earlier: PeriodTotals | None
     """Te same miesiące rok wcześniej; ``None``, gdy Faktury nie obejmują któregoś z nich."""
     data_gaps: DataGaps
+    months: tuple[SummaryMonth, ...]
+    """12 miesięcy roku od stycznia."""
+    chart: MonthlyChart
+    """Wykresy energii i kosztu: 12 miesięcy roku z konturem roku wcześniej, jak na ekranie."""
+    invoice_sources: tuple[TimelinePeriod, ...]
+    """Faktury, których Okres rozliczeniowy dotyka roku, także zastąpione i korygujące."""
+    debit_notes: tuple[TimelineNote, ...]
+    """Noty obciążeniowe do Faktur z ``invoice_sources``; Nota bez takiej Faktury (zastąpiona
+    albo bez Faktury za swój okres), gdy jej data sprzedaży leży w roku."""
 
     @property
     def approximate_parts(self) -> tuple[InvoiceRef, ...]:
@@ -109,10 +150,8 @@ def _month_ranges(months: Iterable[int]) -> str:
 
 
 def _data_gaps(
-    repository: Repository, ppe_number: str, history: History, year: DateRange, today: date
+    timeline: InvoiceTimeline, history: History, year: DateRange, today: date
 ) -> DataGaps:
-    timeline = invoice_timeline(repository, ppe_number, today)
-    assert timeline is not None
     months = months_of(year)
     with_invoice = {share.month for share in history.shares}
     estimated = {
@@ -152,9 +191,31 @@ def year_summary(
     if comparison is None:
         return None
     current, earlier, _missing = comparison
+    timeline = invoice_timeline(repository, ppe_number, today)
+    assert timeline is not None
+    data_gaps = _data_gaps(timeline, history, dates, today)
+    year_months = months_of(dates)
+    sources = tuple(p for p in timeline.periods if p.period.overlaps(dates))
+    source_numbers = {p.number for p in sources}
     return YearSummary(
         year=year,
         current=current,
         year_earlier=earlier,
-        data_gaps=_data_gaps(repository, ppe_number, history, dates, today),
+        data_gaps=data_gaps,
+        months=tuple(
+            SummaryMonth(
+                month=m,
+                totals=history.totals([m]) if history.covered(m) else None,
+                estimated=m in data_gaps.estimated_months,
+            )
+            for m in year_months
+        ),
+        chart=build_chart(history, year_months, year_months, with_year_earlier=True),
+        invoice_sources=sources,
+        debit_notes=tuple(
+            n
+            for n in timeline.debit_notes
+            if n.invoice_number in source_numbers
+            or (n.invoice_number is None and dates.start <= n.sale_date <= dates.end)
+        ),
     )

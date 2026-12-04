@@ -10,17 +10,33 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 
+import plotly.graph_objects as go
 import streamlit as st
 
-from pv_app.domain.view_period import ViewPeriod
+from pv_app.domain.view_period import MONTH_NAMES, ViewPeriod, first_day
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
-from pv_app.features.monthly import PeriodTotals
+from pv_app.features.invoice_timeline.analysis import TimelineNote, TimelinePeriod
+from pv_app.features.monthly import InvoiceRef, PeriodTotals
+from pv_app.features.monthly_figure import cost_figure, energy_figure
 from pv_app.features.navigation import close_year_summary
 from pv_app.features.print_style import print_style
-from pv_app.features.year_summary.analysis import YearSummary, year_summary
+from pv_app.features.year_summary.analysis import (
+    DataGaps,
+    SummaryMonth,
+    YearSummary,
+    year_summary,
+)
 
-PRINT_STYLE = print_style("summary-nav")
+SECOND_PAGE = "summary-page-2"
+PRINT_STYLE = print_style(
+    "summary-nav",
+    extra=f"  .st-key-{SECOND_PAGE} {{ break-before: page; }}\n"
+    "  .stApp .stPlotlyChart { break-inside: avoid; }\n",
+)
+CHART_HEIGHT = 250
+PRINT_INK = "#222"
+SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 TERMS = {
     "imported": (
@@ -62,6 +78,10 @@ def render_year_summary_page(context: FeatureContext, requested: str) -> None:
     st.markdown(f"**{point.name}** · {point.address}")
     st.markdown(summary.data_gaps_sentence)
     _render_tiles(summary)
+    with st.container(key=SECOND_PAGE):
+        _render_charts(summary, point.net_metering)
+        _render_month_table(summary, point.net_metering)
+        _render_sources(summary)
 
 
 def _unavailable(message: str) -> None:
@@ -160,3 +180,173 @@ def _render_tiles(summary: YearSummary) -> None:
             )
             + "."
         )
+
+
+def _for_print(figure: go.Figure) -> go.Figure:
+    """Wykres do druku: niski, bez interakcji, słupki z obrysem, żeby jasne wypełnienie było
+    widać na białym papierze. Pobrane i oddane różnią się kierunkiem i jasnością wypełnienia,
+    rok wcześniej to przerywany kontur, więc wykres czyta się w czerni i bieli."""
+    figure.update_traces(
+        marker_line_color=PRINT_INK, marker_line_width=0.6, selector={"type": "bar"}
+    )
+    # Kolory tła i tekstu wprost: motyw Streamlita w druku daje legendę na ciemnym tle.
+    figure.update_layout(
+        height=CHART_HEIGHT,
+        margin={"l": 10, "r": 10, "t": 24, "b": 6},
+        font={"size": 10, "color": PRINT_INK},
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+        legend={
+            "orientation": "h",
+            "y": 1.16,
+            "x": 0,
+            "font": {"size": 10, "color": PRINT_INK},
+            "bgcolor": "white",
+        },
+        hovermode=False,
+    )
+    axis = {"gridcolor": "#d0d0d0", "tickfont": {"color": PRINT_INK}, "title_font_color": PRINT_INK}
+    figure.update_xaxes(**axis)
+    figure.update_yaxes(**axis)
+    figure.update_annotations(font_size=9, font_color=PRINT_INK)
+    return figure
+
+
+def _render_charts(summary: YearSummary, net_metering: bool) -> None:
+    chart = summary.chart
+    st.subheader(
+        "Energia miesięcznie: oddane w górę, pobrane w dół"
+        if net_metering
+        else "Energia pobrana z sieci miesięcznie"
+    )
+    st.plotly_chart(
+        _for_print(energy_figure(chart, net_metering, compare=True)),
+        config={"staticPlot": True},
+        key="summary_energy_chart",
+    )
+    st.subheader("Koszt miesięcznie")
+    st.plotly_chart(
+        _for_print(cost_figure(chart, compare=True)),
+        config={"staticPlot": True},
+        key="summary_cost_chart",
+    )
+    st.caption(
+        "Miesiąc z własną Fakturą to słupek; Faktura za kilka miesięcy to płaski blok na "
+        "wysokości średniej miesięcznej (Faktura podaje tylko sumę). Przerywany kontur: te same "
+        "Faktury rok wcześniej. „?” — miesiąc bez Faktury."
+    )
+
+
+def _cells(totals: PeriodTotals, mark: str, with_discount: bool, with_exported: bool) -> list[str]:
+    cells = [mark + fmt.kwh(totals.imported_kwh)]
+    if with_discount:
+        discount = totals.discount_kwh
+        cells.append(mark + fmt.kwh(discount) if discount is not None else "—")
+    if with_exported:
+        exported = totals.exported_kwh
+        cells.append(mark + fmt.kwh(exported) if exported is not None else "—")
+    cells.append(mark + fmt.zl(totals.period_cost))
+    return cells
+
+
+def _footnote(number: int) -> str:
+    return "≈" + str(number).translate(SUPERSCRIPT)
+
+
+def _month_notes(row: SummaryMonth, footnotes: dict[str, int], gaps: DataGaps) -> str:
+    notes = [_footnote(footnotes[ref.number]) for ref in row.approximate_parts]
+    if row.estimated:
+        notes.append("🟡 odczyt szacunkowy")
+    if row.month in gaps.months_without_invoice:
+        notes.append("brak Faktury")
+    elif row.totals is None and first_day(row.month) <= gaps.data_until:
+        notes.append("Faktury nie obejmują całego miesiąca")
+    return ", ".join(notes)
+
+
+def _render_month_table(summary: YearSummary, net_metering: bool) -> None:
+    """Kolumny oddanych i Magazynu energii tylko przy net-meteringu, jak na wykresie energii."""
+    current, earlier = summary.current, summary.year_earlier
+    with_discount = net_metering
+    with_exported = net_metering
+    header = ["Miesiąc", "Pobrane z sieci"]
+    if with_discount:
+        header.append("w tym z Magazynu energii")
+    if with_exported:
+        header.append("Oddane do sieci")
+    header += ["Koszt", "Uwagi"]
+    footnotes: dict[str, int] = {}
+    refs: list[InvoiceRef] = []
+    for row in summary.months:
+        for ref in row.approximate_parts:
+            if ref.number not in footnotes:
+                footnotes[ref.number] = len(footnotes) + 1
+                refs.append(ref)
+    blank = ["—"] * (len(header) - 2)
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    for row in summary.months:
+        name = MONTH_NAMES[row.month % 12]
+        totals = row.totals
+        cells = (
+            _cells(totals, "≈ " if row.approximate_parts else "", with_discount, with_exported)
+            if totals is not None
+            else blank
+        )
+        notes = _month_notes(row, footnotes, summary.data_gaps)
+        lines.append(f"| {name} | " + " | ".join(cells) + f" | {notes} |")
+    mark = "≈ " if current.approximate else ""
+    total_name = "Razem" if len(current.months) == 12 else f"Razem ({len(current.months)} mies.)"
+    lines.append(
+        f"| **{total_name}** | "
+        + " | ".join(f"**{c}**" for c in _cells(current, mark, with_discount, with_exported))
+        + " |  |"
+    )
+    if earlier is None:
+        lines.append("| Rok wcześniej | brak danych za rok wcześniej |" + " |" * (len(header) - 2))
+    else:
+        earlier_mark = "≈ " if earlier.approximate else ""
+        same = "" if len(current.months) == 12 else " (te same miesiące)"
+        lines.append(
+            f"| Rok wcześniej{same} | "
+            + " | ".join(_cells(earlier, earlier_mark, with_discount, with_exported))
+            + " |  |"
+        )
+    st.subheader("Miesiąc po miesiącu")
+    # Tabela Markdown, nie st.table: kolumny dopasowują się do treści (jak w widoku Faktury).
+    st.markdown("\n".join(lines))
+    if refs:
+        st.caption(
+            " ".join(
+                f"{_footnote(footnotes[ref.number])} część Faktury nr {ref.number} za okres "
+                f"{fmt.period(ref.period)}."
+                for ref in refs
+            )
+        )
+
+
+def _invoice_source(source: TimelinePeriod) -> str:
+    kind = (
+        f"Faktura korygująca nr {source.number} do Faktury nr {source.corrects}"
+        if source.corrects is not None
+        else f"Faktura nr {source.number}"
+    )
+    replaced = (
+        f", zastąpiona Fakturą korygującą nr {source.superseded_by} (nie liczona)"
+        if source.superseded_by is not None
+        else ""
+    )
+    return f"{kind}: {fmt.period(source.period)}, {source.basis.value}{replaced}"
+
+
+def _note_source(note: TimelineNote) -> str:
+    target = (
+        f", pomniejsza Fakturę nr {note.invoice_number}" if note.invoice_number is not None else ""
+    )
+    return f"Nota obciążeniowa nr {note.number}: sprzedaż {fmt.day(note.sale_date)}{target}"
+
+
+def _render_sources(summary: YearSummary) -> None:
+    items = [_invoice_source(s) for s in summary.invoice_sources] + [
+        _note_source(n) for n in summary.debit_notes
+    ]
+    st.caption("Faktury i Noty obciążeniowe, z których złożono rok: " + "; ".join(items) + ".")
