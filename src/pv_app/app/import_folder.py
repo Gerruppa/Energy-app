@@ -7,11 +7,15 @@ jest w archiwum), odrzucony trafia do podfolderu ``Odrzucone`` z plikiem ``<nazw
 z powodem. Faktury (i Noty) nowego PPE zostają w folderze; ich ``FileStamp`` trafia do
 ``left``, żeby kolejny przebieg nie czytał ich znowu, dopóki plik się nie zmieni.
 
+Eksport eLicznika (CSV) nie podaje PPE: trafia do PPE z tej samej reguły co domyślny wybór
+na stronie „Wgraj pliki” (``metering_point_for_elicznik_export``). Gdy reguła nie wskazuje
+PPE, plik zostaje w folderze (``waiting_exports``), a użytkownik wybiera PPE na stronie
+„Wgraj pliki” (``import_waiting_export``).
+
 Pomijane bez zmian: pliki tymczasowe, ukryte, zmienione w ostatnich ``SETTLE_SECONDS``
-sekundach (jeszcze zapisywane) i z innym rozszerzeniem niż PDF i xlsx — także Eksporty
-eLicznika (CSV), które nie podają PPE. Plik, który zniknął w trakcie (np. zabrała go druga
-karta przeglądarki), nie jest błędem, a plik zablokowany przez inny program (przeglądarka,
-synchronizacja) czeka do kolejnego przebiegu.
+sekundach (jeszcze zapisywane) i z innym rozszerzeniem niż PDF, xlsx i CSV. Plik, który
+zniknął w trakcie (np. zabrała go druga karta przeglądarki), nie jest błędem, a plik
+zablokowany przez inny program (przeglądarka, synchronizacja) czeka do kolejnego przebiegu.
 """
 
 import stat
@@ -20,7 +24,14 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from pv_app.app.batch_import import ImportSummary, Reader, UploadedFile, import_files, read_file
+from pv_app.app.batch_import import (
+    ImportSummary,
+    Reader,
+    UploadedFile,
+    import_files,
+    metering_point_for_elicznik_export,
+    read_file,
+)
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.repository import Repository
 
@@ -28,7 +39,8 @@ REJECTED_FOLDER = "Odrzucone"
 SETTLE_SECONDS = 5.0
 """Plik zmieniony tak niedawno może być jeszcze zapisywany (przeglądarka, synchronizacja)."""
 
-_IMPORTED_SUFFIXES = {".pdf", ".xlsx"}
+_EXPORT_SUFFIX = ".csv"
+_IMPORTED_SUFFIXES = {".pdf", ".xlsx", _EXPORT_SUFFIX}
 _TEMPORARY_SUFFIXES = {".crdownload", ".part", ".tmp"}
 
 
@@ -75,15 +87,35 @@ def _waiting_in_folder(
     return found
 
 
-def _uploads(paths: Iterable[Path]) -> Iterator[UploadedFile]:
+def _is_export(name: str) -> bool:
+    return Path(name).suffix.lower() == _EXPORT_SUFFIX
+
+
+def waiting_exports(
+    repository: Repository, folder: Path, *, now: float | None = None
+) -> list[Path]:
+    """Eksporty eLicznika czekające w folderze na wybór PPE; pusta lista, gdy reguła wskazuje
+    PPE (wtedy plik weźmie ``import_from_folder``, np. po zdjęciu blokady)."""
+    if metering_point_for_elicznik_export(repository) is not None:
+        return []
+    found = _waiting_in_folder(folder, set(), _now(now))
+    return [path for name, (path, _stamp) in found.items() if _is_export(name)]
+
+
+def _now(now: float | None) -> float:
+    return time.time() if now is None else now
+
+
+def _uploads(paths: Iterable[Path], export_ppe_number: str | None) -> Iterator[UploadedFile]:
     """Czyta pliki dopiero w trakcie importu; plik, który zniknął albo jest zablokowany, jest
-    pomijany."""
+    pomijany. Eksport eLicznika dostaje ``export_ppe_number``."""
     for path in paths:
         try:
             content = path.read_bytes()
         except OSError:
             continue
-        yield UploadedFile(path.name, content)
+        ppe_number = export_ppe_number if _is_export(path.name) else None
+        yield UploadedFile(path.name, content, ppe_number)
 
 
 def _free_name(folder: Path, name: str) -> Path:
@@ -127,21 +159,49 @@ def import_from_folder(
 
     ``left``: pliki zostawione przez wcześniejsze przebiegi (Faktury nowego PPE); funkcja
     dopisuje do niego pliki zostawione teraz. Wywołujący trzyma go między przebiegami.
+    Eksporty eLicznika bez PPE z reguły nie są czytane, więc nie trafiają do ``left``.
     """
-    to_take = _waiting_in_folder(folder, left, time.time() if now is None else now)
+    export_ppe_number = metering_point_for_elicznik_export(repository)
+    to_take = {
+        name: found
+        for name, found in _waiting_in_folder(folder, left, _now(now)).items()
+        if export_ppe_number is not None or not _is_export(name)
+    }
     if not to_take:
         return None
+    paths = {name: path for name, (path, _stamp) in to_take.items()}
     summary = import_files(
-        repository, archive, _uploads(path for path, _stamp in to_take.values()), read=read
+        repository, archive, _uploads(paths.values(), export_ppe_number), read=read
     )
-    taken = [f.file_name for f in summary.imported] + [f.file_name for f in summary.duplicates]
-    for name in taken:
-        _remove(to_take[name][0])
-    for rejected in summary.rejected:
-        _move_to_rejected(to_take[rejected.file_name][0], rejected.reason)
+    _clear_taken_files(summary, paths)
     for point in summary.new_metering_points:
         left.update(to_take[name][1] for name in point.file_names)
     return None if summary.is_empty else summary
+
+
+def import_waiting_export(
+    repository: Repository,
+    archive: FileArchive,
+    path: Path,
+    ppe_number: str,
+    *,
+    read: Reader = read_file,
+) -> ImportSummary:
+    """Importuje czekający w folderze Eksport eLicznika do PPE wybranego przez użytkownika
+    i porządkuje folder jak ``import_from_folder``; plik, który zniknął, daje puste
+    podsumowanie."""
+    summary = import_files(repository, archive, _uploads([path], ppe_number), read=read)
+    _clear_taken_files(summary, {path.name: path})
+    return summary
+
+
+def _clear_taken_files(summary: ImportSummary, paths: dict[str, Path]) -> None:
+    """Zaimportowane i duplikaty znikają z folderu, odrzucone trafiają do ``Odrzucone``."""
+    taken = [f.file_name for f in summary.imported] + [f.file_name for f in summary.duplicates]
+    for name in taken:
+        _remove(paths[name])
+    for rejected in summary.rejected:
+        _move_to_rejected(paths[rejected.file_name], rejected.reason)
 
 
 def _plural(count: int, one: str, few: str, many: str) -> str:

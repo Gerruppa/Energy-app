@@ -715,3 +715,46 @@ def test_check_folder_button_says_when_there_are_no_new_files(app: AppTest) -> N
 
     assert not app.exception
     assert app.info[0].value == "W Folderze do importu nie ma nowych plików."
+
+
+def test_elicznik_export_waiting_in_import_folder_is_imported_on_import_page(
+    app: AppTest,
+) -> None:
+    # Dwa PPE bez danych z eLicznika: aplikacja nie wie, czyj to eksport.
+    flat = replace(HOME, ppe_number="590000000000000002", name="Mieszkanie", slug="mieszkanie")
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.add_metering_point(flat)
+    repo.close()
+    folder = import_folder_dir()
+    folder.mkdir()
+    export = folder / "Dane.csv"
+    export.write_bytes((FIXTURES / "elicznik_hourly.csv").read_bytes())
+    os.utime(export, (time.time() - 60,) * 2)
+
+    app.run()
+
+    assert not app.exception
+    assert export.exists()
+    assert "Eksport eLicznika" in app.warning[0].value
+    next(b for b in app.button if b.label == "Wybierz punkt poboru").click().run()
+
+    assert app.title[0].value == "Wgraj pliki"
+    assert app.subheader[0].value == "Czeka w Folderze do importu"
+    (choice,) = app.selectbox
+    assert choice.label == "Punkt poboru dla Dane.csv"
+    assert choice.options == ["Dom", "Mieszkanie"]
+    choice.set_value(flat.ppe_number).run()
+    next(b for b in app.button if b.label == "Importuj").click().run()
+
+    assert not app.exception
+    assert not export.exists()
+    assert not [s for s in app.subheader if s.value == "Czeka w Folderze do importu"]
+    assert [s.value for s in app.success] == [
+        "**Dane.csv**: Eksport eLicznika 24.10.2026–25.10.2026 do punktu poboru Mieszkanie "
+        "(nowe godziny: 49)"
+    ]
+    assert not app.warning
+    repo = SqliteRepository(database_path())
+    assert len(repo.list_hourly_readings(flat.ppe_number)) == 49
+    repo.close()

@@ -6,18 +6,23 @@ wstrzykniętym czytnikiem zamiast PDF-a; liczby w nich są wymyślone.
 
 import os
 import time
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from pv_app.app.batch_import import ImportSummary, UploadedFile
+from pv_app.app.batch_import import ImportSummary, UploadedFile, read_file
 from pv_app.app.import_folder import (
     REJECTED_FOLDER,
     FileStamp,
     folder_message,
     import_from_folder,
+    import_waiting_export,
     prepare_import_folder,
+    waiting_exports,
 )
+from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.ingest import ImportResult, import_document
 from pv_app.ingest.raw import RawDocument
@@ -177,10 +182,10 @@ def test_rejected_file_with_taken_name_gets_a_number(
         "~$raport.xlsx",
         ".faktura.pdf",
         "notatka.txt",
-        "eksport.csv",
+        "eksport.csv.crdownload",
     ],
 )
-def test_temporary_hidden_other_and_csv_files_stay_untouched(
+def test_temporary_hidden_and_other_files_stay_untouched(
     repository: InMemoryRepository, archive: FileArchive, folder: Path, name: str
 ) -> None:
     put(folder, name)
@@ -268,3 +273,95 @@ def test_locked_file_stays_until_next_check(
     assert [f.file_name for f in summary.duplicates] == ["ta sama faktura.pdf"]
     run(repository, archive, folder)
     assert names(folder) == set()
+
+
+ELICZNIK_CSV = FIXTURES / "elicznik_hourly.csv"
+FLAT = MeteringPoint(
+    ppe_number="590000000000000002",
+    name="Mieszkanie",
+    slug="mieszkanie",
+    icon=SiteIcon.FLAT,
+    charges_car=False,
+    address="UL. PRZYKŁADOWA 2, 00-001 TESTOWO",
+    net_metering=False,
+)
+
+
+def read_fixture_or_csv(file: UploadedFile) -> ImportResult:
+    """Eksport eLicznika czyta prawdziwy czytnik CSV, resztę zrzut wierszy."""
+    return read_file(file) if file.name.endswith(".csv") else read_fixture(file)
+
+
+def put_export(folder: Path, name: str = "Dane.csv") -> Path:
+    path = folder / name
+    path.write_bytes(ELICZNIK_CSV.read_bytes())
+    stamp = time.time() - 60
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def give_elicznik_data(repository: InMemoryRepository, point: MeteringPoint) -> None:
+    repository.add_daily_totals(
+        [DailyTotal(point.ppe_number, date(2026, 9, 1), *(Decimal("0"),) * 4)]
+    )
+
+
+def run_with_csv(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> ImportSummary | None:
+    return import_from_folder(repository, archive, folder, read=read_fixture_or_csv, left=set())
+
+
+def test_elicznik_export_goes_to_the_only_metering_point_with_elicznik_data(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    repository.add_metering_point(FLAT)
+    give_elicznik_data(repository, FLAT)
+    put_export(folder)
+
+    summary = run_with_csv(repository, archive, folder)
+
+    assert summary is not None
+    [imported] = summary.imported
+    assert (imported.file_name, imported.ppe_number) == ("Dane.csv", FLAT.ppe_number)
+    assert len(repository.list_hourly_readings(FLAT.ppe_number)) == 49
+    assert names(folder) == set()
+
+
+@pytest.mark.parametrize("points_with_data", [0, 2], ids=["none", "two"])
+def test_elicznik_export_without_one_metering_point_with_elicznik_data_stays(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path, points_with_data: int
+) -> None:
+    repository.add_metering_point(FLAT)
+    for point in [HOME, FLAT][:points_with_data]:
+        give_elicznik_data(repository, point)
+    put_export(folder)
+
+    assert run_with_csv(repository, archive, folder) is None
+    assert names(folder) == {"Dane.csv"}
+    assert [p.name for p in waiting_exports(repository, folder)] == ["Dane.csv"]
+    assert repository.list_hourly_readings(HOME.ppe_number) == []
+
+
+def test_waiting_elicznik_export_is_imported_to_the_chosen_metering_point(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    path = put_export(folder)
+
+    summary = import_waiting_export(repository, archive, path, HOME.ppe_number)
+
+    [imported] = summary.imported
+    assert imported.ppe_number == HOME.ppe_number
+    assert len(repository.list_hourly_readings(HOME.ppe_number)) == 49
+    assert names(folder) == set()
+    assert waiting_exports(repository, folder) == []
+
+
+def test_elicznik_export_is_not_waiting_for_a_choice_when_the_rule_gives_a_metering_point(
+    repository: InMemoryRepository, folder: Path
+) -> None:
+    # Np. plik zablokowany przez inny program: zostanie zaimportowany przy kolejnym przebiegu.
+    give_elicznik_data(repository, HOME)
+    put_export(folder)
+
+    assert waiting_exports(repository, folder) == []

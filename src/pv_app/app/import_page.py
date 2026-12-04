@@ -1,12 +1,21 @@
 """Strona „Wgraj pliki”: wiele PDF-ów Faktur, Raportów wartości godzinowych (xlsx)
 i Eksportów eLicznika (CSV godzinowe i dzienne, z wyborem PPE) naraz → podsumowanie
-i pytanie o nowe PPE."""
+i pytanie o nowe PPE. Eksporty eLicznika, które czekają w Folderze do importu na wybór PPE,
+importuje się tu jednym przyciskiem."""
 
 from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
 
 import streamlit as st
 
-from pv_app.app.batch_import import ImportSummary, UploadedFile, import_files
+from pv_app.app.batch_import import (
+    ImportSummary,
+    UploadedFile,
+    import_files,
+    metering_point_for_elicznik_export,
+)
+from pv_app.app.import_folder import import_waiting_export, waiting_exports
 from pv_app.domain.metering_point import MeteringPoint
 from pv_app.features.navigation import IMPORTING
 from pv_app.storage.archive import FileArchive
@@ -34,7 +43,7 @@ _UPLOADER_ROUND = "import_uploader_round"
 _CONFIRM_LEAVE = "import_confirm_leave"
 
 
-def render_import_page(repository: Repository, archive: FileArchive) -> None:
+def render_import_page(repository: Repository, archive: FileArchive, import_folder: Path) -> None:
     st.title("Wgraj pliki")
     if (added := st.session_state.get(ADDED_METERING_POINT)) is not None:
         st.success(
@@ -54,6 +63,8 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         "w aplikacji, zostaną pominięte; godziny i dni, które już są w aplikacji, dostaną "
         "wartości z nowszego pliku."
     )
+    points = repository.list_metering_points()
+    _render_waiting_exports(repository, archive, import_folder, points)
     round_ = st.session_state.setdefault(_UPLOADER_ROUND, 0)
     uploads = st.file_uploader(
         "Faktury (PDF), Raporty wartości godzinowych (xlsx) i Eksporty eLicznika (CSV)",
@@ -61,7 +72,6 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         accept_multiple_files=True,
         key=f"uploads_{round_}",
     )
-    points = repository.list_metering_points()
     chosen = _choose_metering_points(repository, points, uploads or [], round_)
     if st.button("Wgraj", type="primary", disabled=not uploads):
         files = [
@@ -71,14 +81,14 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         previous: ImportSummary | None = st.session_state.get(IMPORT_SUMMARY)
         with st.spinner("Odczytuję pliki…"):
             # Faktury czekające na nowy PPE z poprzedniej paczki dołączają do tej.
-            st.session_state[IMPORT_SUMMARY] = import_files(
-                repository,
-                archive,
-                files,
-                waiting=previous.new_metering_points if previous else (),
+            _start_new_summary(
+                import_files(
+                    repository,
+                    archive,
+                    files,
+                    waiting=previous.new_metering_points if previous else (),
+                )
             )
-        st.session_state.pop(EXISTING_METERING_POINT, None)
-        st.session_state.pop(_CONFIRM_LEAVE, None)
         # Nowy klucz czyści listę wybranych plików, żeby nie wgrać ich drugi raz.
         st.session_state[_UPLOADER_ROUND] = round_ + 1
         st.rerun()
@@ -104,12 +114,80 @@ def render_import_page(repository: Repository, archive: FileArchive) -> None:
         _leave()
 
 
+def _start_new_summary(summary: ImportSummary) -> None:
+    st.session_state[IMPORT_SUMMARY] = summary
+    st.session_state.pop(EXISTING_METERING_POINT, None)
+    st.session_state.pop(_CONFIRM_LEAVE, None)
+
+
+def _render_waiting_exports(
+    repository: Repository,
+    archive: FileArchive,
+    import_folder: Path,
+    points: Sequence[MeteringPoint],
+) -> None:
+    """Eksporty eLicznika z Folderu do importu, dla których aplikacja nie wie, czyj to PPE:
+    lista PPE i przycisk importu przy każdym; zaimportowany plik znika z folderu."""
+    exports = waiting_exports(repository, import_folder)
+    if not exports:
+        return
+    st.subheader("Czeka w Folderze do importu")
+    if not points:
+        st.info(_NO_METERING_POINT_FOR_EXPORT)
+        return
+    st.write(
+        "Eksport eLicznika nie podaje punktu poboru, a z danych w aplikacji nie wynika, czyj "
+        "jest. Wybierz punkt poboru i zaimportuj plik."
+    )
+    default = _default_index(repository, points)
+    for path in exports:
+        with st.container(border=True):
+            ppe_number = _metering_point_select(
+                path.name, points, default, key=f"folder_ppe_{path.name}"
+            )
+            if st.button("Importuj", key=f"folder_import_{path.name}", type="primary"):
+                previous: ImportSummary | None = st.session_state.get(IMPORT_SUMMARY)
+                summary = import_waiting_export(repository, archive, path, ppe_number)
+                # Faktury czekające na nowy PPE z poprzedniej paczki nie przepadają.
+                if previous is not None:
+                    summary = replace(summary, new_metering_points=previous.new_metering_points)
+                _start_new_summary(summary)
+                st.rerun()
+
+
+def _metering_point_select(
+    file_name: str, points: Sequence[MeteringPoint], default: int, *, key: str
+) -> str:
+    """Lista PPE przy Eksporcie eLicznika (plik nie ma numeru PPE); zwraca wybrany numer PPE."""
+    names = {p.ppe_number: p.name for p in points}
+    ppe_number: str = st.selectbox(
+        f"Punkt poboru dla {file_name}",
+        list(names),
+        index=default,
+        format_func=names.__getitem__,
+        key=key,
+        help="Eksport eLicznika nie podaje numeru punktu poboru: wybierz, czyje to dane.",
+    )
+    return ppe_number
+
+
+def _default_index(repository: Repository, points: Sequence[MeteringPoint]) -> int:
+    """Na start PPE z ``metering_point_for_elicznik_export``; bez niego pierwszy."""
+    default = metering_point_for_elicznik_export(repository)
+    return next((i for i, p in enumerate(points) if p.ppe_number == default), 0)
+
+
+_NO_METERING_POINT_FOR_EXPORT = (
+    "Eksport eLicznika nie podaje punktu poboru, a w aplikacji nie ma jeszcze żadnego. "
+    "Dodaj punkt poboru, wgrywając jego Fakturę, a potem wgraj Eksport eLicznika."
+)
+
+
 def _choose_metering_points(
     repository: Repository, points: Sequence[MeteringPoint], uploads: Sequence[object], round_: int
 ) -> dict[int, str]:
     """Lista PPE przy każdym Eksporcie eLicznika (plik nie ma numeru PPE): indeks pliku →
-    wybrany PPE. Na start PPE, który ma już dane z eLicznika (Profil godzinowy z Raportu albo
-    z Eksportu, Sumy dzienne); gdy żaden albo kilka — pierwszy."""
+    wybrany PPE. Na start PPE z ``metering_point_for_elicznik_export``."""
     csv_files = [
         (index, name)
         for index, upload in enumerate(uploads)
@@ -118,30 +196,13 @@ def _choose_metering_points(
     if not csv_files:
         return {}
     if not points:
-        st.info(
-            "Eksport eLicznika nie podaje punktu poboru, a w aplikacji nie ma jeszcze żadnego. "
-            "Dodaj punkt poboru, wgrywając jego Fakturę, a potem wgraj Eksport eLicznika."
-        )
+        st.info(_NO_METERING_POINT_FOR_EXPORT)
         return {}
-    with_data = [
-        i
-        for i, p in enumerate(points)
-        if repository.has_hourly_readings(p.ppe_number) or repository.has_daily_totals(p.ppe_number)
-    ]
-    default = with_data[0] if len(with_data) == 1 else 0
-    names = {p.ppe_number: p.name for p in points}
-    chosen: dict[int, str] = {}
-    for index, name in csv_files:
-        ppe_number = st.selectbox(
-            f"Punkt poboru dla {name}",
-            list(names),
-            index=default,
-            format_func=names.__getitem__,
-            key=f"elicznik_ppe_{round_}_{index}",
-            help="Eksport eLicznika nie podaje numeru punktu poboru: wybierz, czyje to dane.",
-        )
-        chosen[index] = ppe_number
-    return chosen
+    default = _default_index(repository, points)
+    return {
+        index: _metering_point_select(name, points, default, key=f"elicznik_ppe_{round_}_{index}")
+        for index, name in csv_files
+    }
 
 
 def _leave() -> None:

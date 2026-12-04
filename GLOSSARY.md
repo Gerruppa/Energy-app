@@ -115,7 +115,7 @@ Plik xlsx od Tauron Dystrybucji z Profilem godzinowym jednego PPE: dla każdej g
 _Avoid_: eksport, raport godzinowy
 
 **Eksport eLicznika**:
-Plik CSV pobrany z serwisu eLicznik Taurona. Godzinowy (najwyżej jeden miesiąc kalendarzowy) daje Profil godzinowy, dzienny daje Sumy dzienne; oba mają serie „pobór”, „oddanie”, „pobrana po zbilansowaniu” i „oddana po zbilansowaniu”. Plik nie podaje numeru PPE, więc punkt poboru wybiera się przy wgrywaniu (z Folderu do importu trafia do jedynego PPE z danymi z eLicznika).
+Plik CSV pobrany z serwisu eLicznik Taurona. Godzinowy (najwyżej jeden miesiąc kalendarzowy) daje Profil godzinowy, dzienny daje Sumy dzienne; oba mają serie „pobór”, „oddanie”, „pobrana po zbilansowaniu” i „oddana po zbilansowaniu”. Plik nie podaje numeru PPE, więc punkt poboru wybiera się przy wgrywaniu (z Folderu do importu trafia do jedynego PPE z danymi z eLicznika; gdy takiego nie ma albo jest ich kilka, czeka w folderze na wybór PPE na stronie „Wgraj pliki”).
 _Avoid_: raport CSV
 
 **Folder do importu**:

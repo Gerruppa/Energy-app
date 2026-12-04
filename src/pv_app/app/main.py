@@ -6,7 +6,12 @@ import streamlit as st
 
 from pv_app.app.data_page import DATA_PAGE, close_data_page, render_data_page
 from pv_app.app.feature_tabs import render_feature_tabs
-from pv_app.app.import_folder import folder_message, import_from_folder, prepare_import_folder
+from pv_app.app.import_folder import (
+    folder_message,
+    import_from_folder,
+    prepare_import_folder,
+    waiting_exports,
+)
 from pv_app.app.import_page import IMPORTING, NEW_METERING_POINT, render_import_page
 from pv_app.app.settings import archive_dir, database_path, import_folder_dir, today
 from pv_app.app.settings_page import (
@@ -61,6 +66,26 @@ def _check_import_folder() -> None:
         st.success(message)
 
 
+def _ask_about_waiting_exports() -> None:
+    """Eksport eLicznika bez PPE czeka w folderze: komunikat z przyciskiem do „Wgraj pliki”,
+    gdzie użytkownik wybiera PPE (strona „Wgraj pliki” pokazuje te pliki sama)."""
+    exports = waiting_exports(repository, import_folder)
+    if not exports:
+        return
+    count = len(exports)
+    st.warning(
+        f"W Folderze do importu czeka Eksport eLicznika ({exports[0].name}), a aplikacja nie "
+        "wie, do którego punktu poboru go dodać."
+        if count == 1
+        else f"W Folderze do importu czekają Eksporty eLicznika ({count}), a aplikacja nie "
+        "wie, do którego punktu poboru je dodać."
+    )
+    if st.button("Wybierz punkt poboru", key="choose_point_for_waiting_exports"):
+        _close_pages()
+        st.session_state[IMPORTING] = True
+        st.rerun()
+
+
 def _open_import_folder() -> None:
     """Otwiera Folder do importu w Eksploratorze Windows."""
     startfile = getattr(os, "startfile", None)
@@ -87,7 +112,7 @@ try:
     elif st.session_state.get(ADDING_METERING_POINT):
         render_wizard(repository, archive)
     elif st.session_state.get(IMPORTING):
-        render_import_page(repository, archive)
+        render_import_page(repository, archive, import_folder)
     elif not metering_points:
         st.title("Witaj!")
         st.write(
@@ -109,6 +134,7 @@ try:
                 forget_view()
             # Adres strony zawsze wskazuje oglądany PPE, więc da się go zapisać w zakładkach.
             st.query_params[METERING_POINT_QUERY_KEY] = point.slug
+        _ask_about_waiting_exports()
         if st.sidebar.button("Wgraj pliki", type="primary"):
             _close_pages()
             st.session_state[IMPORTING] = True

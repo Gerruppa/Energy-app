@@ -50,6 +50,18 @@ def read_file(file: UploadedFile) -> ImportResult:
 Reader = Callable[[UploadedFile], ImportResult]
 
 
+def metering_point_for_elicznik_export(repository: Repository) -> str | None:
+    """PPE, do którego domyślnie trafia Eksport eLicznika (plik nie podaje numeru PPE):
+    jedyny PPE z danymi z eLicznika (Profil godzinowy albo Sumy dzienne); ``None``, gdy
+    żaden albo kilka. Wspólna reguła strony „Wgraj pliki” i Folderu do importu."""
+    with_data = [
+        p.ppe_number
+        for p in repository.list_metering_points()
+        if repository.has_hourly_readings(p.ppe_number) or repository.has_daily_totals(p.ppe_number)
+    ]
+    return with_data[0] if len(with_data) == 1 else None
+
+
 def _already_read(result: ImportResult) -> Reader:
     return lambda _file: result
 
