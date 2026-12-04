@@ -7,6 +7,7 @@ import streamlit as st
 from pv_app.app.data_page import DATA_PAGE, close_data_page, render_data_page
 from pv_app.app.feature_tabs import render_feature_tabs
 from pv_app.app.import_folder import (
+    LeftInFolder,
     folder_message,
     import_from_folder,
     prepare_import_folder,
@@ -21,7 +22,13 @@ from pv_app.app.settings_page import (
     render_settings_page,
 )
 from pv_app.app.view_period_switcher import current_view_period, render_view_period_switcher
-from pv_app.app.wizard_page import ADDING_METERING_POINT, render_naming_step, render_wizard
+from pv_app.app.wizard_page import (
+    ADDED_FROM_IMPORT_FOLDER,
+    ADDING_METERING_POINT,
+    FROM_IMPORT_FOLDER,
+    render_naming_step,
+    render_wizard,
+)
 from pv_app.features import available_features
 from pv_app.features.base import FeatureContext, invoice_extent, view_extent
 from pv_app.features.invoice_view.page import render_invoice_page
@@ -35,7 +42,7 @@ repository = SqliteRepository(database_path())
 archive = FileArchive(archive_dir())
 import_folder = import_folder_dir()
 
-# Pliki zostawione w Folderze do importu (Faktury nowego PPE), żeby nie czytać ich co przebieg.
+# Faktury nowych PPE zostawione w Folderze do importu (``LeftInFolder``), odczytane raz.
 LEFT_IN_IMPORT_FOLDER = "left_in_import_folder"
 CHECK_IMPORT_FOLDER = "check_import_folder"
 
@@ -45,17 +52,17 @@ def _close_pages() -> None:
     close_settings_page()
 
 
+def _left_in_import_folder() -> LeftInFolder:
+    left = st.session_state.get(LEFT_IN_IMPORT_FOLDER)
+    if left is None:
+        left = st.session_state[LEFT_IN_IMPORT_FOLDER] = LeftInFolder()
+    return left
+
+
 def _check_import_folder() -> None:
     """Import z Folderu do importu przy każdym przebiegu strony; komunikat na górze strony."""
     prepare_import_folder(import_folder)
-    # Faktury nowego PPE zostawione w folderze czytamy znowu, gdy zmieni się lista PPE
-    # (np. PPE dodany na stronie „Wgraj pliki”).
-    known_points = frozenset(p.ppe_number for p in repository.list_metering_points())
-    points, left = st.session_state.get(LEFT_IN_IMPORT_FOLDER, (None, set()))
-    if points != known_points:
-        left = set()
-    st.session_state[LEFT_IN_IMPORT_FOLDER] = (known_points, left)
-    summary = import_from_folder(repository, archive, import_folder, left=left)
+    summary = import_from_folder(repository, archive, import_folder, left=_left_in_import_folder())
     message = folder_message(summary) if summary is not None else None
     if summary is None or message is None:
         if st.session_state.get(CHECK_IMPORT_FOLDER):
@@ -86,6 +93,21 @@ def _ask_about_waiting_exports() -> None:
         st.rerun()
 
 
+def _offer_new_metering_points() -> None:
+    """Faktura nowego PPE czeka w folderze: komunikat z adresem i przycisk do kroku nazwy
+    kreatora, który zaimportuje Faktury tego PPE z folderu."""
+    for new_point in _left_in_import_folder().new_metering_points:
+        st.info(
+            "W Folderze do importu jest Faktura z nowego punktu poboru "
+            f"({new_point.address}). Dodać go?"
+        )
+        if st.button("Dodaj ten punkt poboru", key=f"add_from_folder_{new_point.ppe_number}"):
+            _close_pages()
+            st.session_state[NEW_METERING_POINT] = new_point
+            st.session_state[FROM_IMPORT_FOLDER] = new_point.ppe_number
+            st.rerun()
+
+
 def _open_import_folder() -> None:
     """Otwiera Folder do importu w Eksploratorze Windows."""
     startfile = getattr(os, "startfile", None)
@@ -106,9 +128,15 @@ try:
     metering_points = repository.list_metering_points()
     if (deleted := st.session_state.pop(DELETED_METERING_POINT, None)) is not None:
         st.success(f"Usunięto punkt poboru {deleted} z jego danymi.")
+    if (added := st.session_state.pop(ADDED_FROM_IMPORT_FOLDER, None)) is not None:
+        message, with_rejected = added
+        (st.warning if with_rejected else st.success)(message)
 
     if (new_point := st.session_state.get(NEW_METERING_POINT)) is not None:
-        render_naming_step(repository, archive, new_point)
+        from_folder = st.session_state.get(FROM_IMPORT_FOLDER) == new_point.ppe_number
+        render_naming_step(
+            repository, archive, new_point, import_folder=import_folder if from_folder else None
+        )
     elif st.session_state.get(ADDING_METERING_POINT):
         render_wizard(repository, archive)
     elif st.session_state.get(IMPORTING):
@@ -119,6 +147,7 @@ try:
             "Aplikacja pokazuje koszty i energię z Twoich Faktur Tauron. "
             "Zacznij od dodania punktu poboru — wystarczy dowolna jego Faktura."
         )
+        _offer_new_metering_points()
         if st.button("Dodaj punkt poboru", type="primary"):
             st.session_state[ADDING_METERING_POINT] = True
             st.rerun()
@@ -134,6 +163,7 @@ try:
                 forget_view()
             # Adres strony zawsze wskazuje oglądany PPE, więc da się go zapisać w zakładkach.
             st.query_params[METERING_POINT_QUERY_KEY] = point.slug
+        _offer_new_metering_points()
         _ask_about_waiting_exports()
         if st.sidebar.button("Wgraj pliki", type="primary"):
             _close_pages()

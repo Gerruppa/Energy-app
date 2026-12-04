@@ -758,3 +758,73 @@ def test_elicznik_export_waiting_in_import_folder_is_imported_on_import_page(
     repo = SqliteRepository(database_path())
     assert len(repo.list_hourly_readings(flat.ppe_number)) == 49
     repo.close()
+
+
+def _invoice_of_new_metering_point_in_import_folder(monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Faktura PPE, którego nie ma w aplikacji, zapisana do Folderu do importu."""
+    monkeypatch.setattr(
+        "pv_app.app.batch_import.import_file",
+        lambda content, name: import_document(RawDocument.loads(content.read()), name),
+    )
+    folder = import_folder_dir()
+    folder.mkdir()
+    invoice = folder / "nowy.pdf"
+    invoice.write_bytes((FIXTURES / "new_layout_standard_half_year.json").read_bytes())
+    os.utime(invoice, (time.time() - 60,) * 2)
+    return invoice
+
+
+def _new_metering_point_offer(app: AppTest) -> str:
+    return next(i.value for i in app.info if "nowego punktu poboru" in i.value)
+
+
+def test_invoice_of_new_metering_point_in_import_folder_leads_to_wizard(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.close()
+    invoice = _invoice_of_new_metering_point_in_import_folder(monkeypatch)
+
+    app.run()
+
+    assert not app.exception
+    assert invoice.exists()
+    offer = _new_metering_point_offer(app)
+    assert offer.startswith("W Folderze do importu jest Faktura z nowego punktu poboru (")
+    assert offer.endswith("). Dodać go?")
+    next(b for b in app.button if b.label == "Dodaj ten punkt poboru").click().run()
+
+    assert app.title[0].value == "Dodaj punkt poboru"
+    assert app.subheader[0].value == "Czy to ten punkt poboru?"
+    app.text_input[0].set_value("Mieszkanie")
+    app.button[0].click().run()  # Zapisz punkt poboru
+
+    assert not app.exception
+    assert app.title[0].value.endswith("Mieszkanie")
+    assert app.success[0].value.startswith("Dodano punkt poboru Mieszkanie.")
+    assert not [i for i in app.info if "nowego punktu poboru" in i.value]
+    assert [p.name for p in import_folder_dir().iterdir() if p.is_file()] == []
+    repo = SqliteRepository(database_path())
+    assert [p.name for p in repo.list_metering_points()] == ["Dom", "Mieszkanie"]
+    repo.close()
+
+
+def test_cancelled_wizard_leaves_invoice_in_import_folder_and_asks_again(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoice = _invoice_of_new_metering_point_in_import_folder(monkeypatch)
+
+    app.run()
+
+    assert not app.exception
+    assert app.title[0].value == "Witaj!"
+    assert _new_metering_point_offer(app)
+    next(b for b in app.button if b.label == "Dodaj ten punkt poboru").click().run()
+    assert app.subheader[0].value == "Czy to ten punkt poboru?"
+    next(b for b in app.button if b.label == "Anuluj").click().run()
+
+    assert not app.exception
+    assert app.title[0].value == "Witaj!"
+    assert _new_metering_point_offer(app)
+    assert invoice.exists()

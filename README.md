@@ -89,7 +89,7 @@ Zamiast wybierać pliki na stronie **Wgraj pliki**, można zapisać je do folder
 
 - Zaimportowany plik i duplikat znikają z folderu (kopia zaimportowanego jest w archiwum).
 - Odrzucony plik trafia do podfolderu `Odrzucone`, a obok niego plik `.txt` z powodem. Po poprawce można go wgrać ponownie.
-- Z folderu importują się Faktury, Noty obciążeniowe i Raporty wartości godzinowych punktów poboru, które już są w aplikacji. Faktura nowego punktu poboru zostaje w folderze: wgraj ją na stronie **Wgraj pliki**.
+- Z folderu importują się Faktury, Noty obciążeniowe i Raporty wartości godzinowych punktów poboru, które już są w aplikacji. Faktura nowego punktu poboru zostaje w folderze, a na górze strony (także na ekranie powitalnym) pojawia się pytanie z adresem z Faktury i przyciskiem **Dodaj ten punkt poboru**. Po nadaniu nazwy punkt poboru dostaje swoje Faktury z folderu, a pliki z folderu znikają. **Anuluj** zostawia je w folderze; pytanie wróci.
 - Eksport eLicznika (CSV) nie podaje punktu poboru, więc trafia do punktu poboru, który jako jedyny ma już dane z eLicznika (dziś Dom). Gdy takiego nie ma albo jest ich kilka, plik zostaje w folderze, a na górze strony pojawia się prośba z przyciskiem **Wybierz punkt poboru**: na stronie **Wgraj pliki**, w sekcji **Czeka w Folderze do importu**, wybierz punkt poboru i kliknij **Importuj**.
 - Plik jeszcze pobierany (np. `.crdownload`) i zapisany przed chwilą aplikacja weźmie przy kolejnym sprawdzeniu.
 

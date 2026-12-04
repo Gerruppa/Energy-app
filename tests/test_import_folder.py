@@ -6,6 +6,7 @@ wstrzykniętym czytnikiem zamiast PDF-a; liczby w nich są wymyślone.
 
 import os
 import time
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -15,7 +16,8 @@ import pytest
 from pv_app.app.batch_import import ImportSummary, UploadedFile, read_file
 from pv_app.app.import_folder import (
     REJECTED_FOLDER,
-    FileStamp,
+    LeftInFolder,
+    add_metering_point_from_folder,
     folder_message,
     import_from_folder,
     import_waiting_export,
@@ -89,10 +91,14 @@ def run(
     repository: InMemoryRepository,
     archive: FileArchive,
     folder: Path,
-    left: set[FileStamp] | None = None,
+    left: LeftInFolder | None = None,
 ) -> ImportSummary | None:
     return import_from_folder(
-        repository, archive, folder, read=read_fixture, left=set() if left is None else left
+        repository,
+        archive,
+        folder,
+        read=read_fixture,
+        left=LeftInFolder() if left is None else left,
     )
 
 
@@ -203,19 +209,104 @@ def test_freshly_changed_file_waits_for_next_check(
     assert names(folder) == {"faktura.pdf"}
 
 
-def test_invoice_of_new_metering_point_stays_and_is_not_read_again(
+NEW_PPE = "590000000000000099"
+
+
+def new_point_invoice() -> str:
+    return fixture_text().replace(HOME.ppe_number, NEW_PPE)
+
+
+def test_invoice_of_new_metering_point_stays_reported_and_is_not_read_again(
     repository: InMemoryRepository, archive: FileArchive, folder: Path
 ) -> None:
-    put(folder, "nowy.pdf", fixture_text().replace(HOME.ppe_number, "590000000000000099"))
+    put(folder, "nowy.pdf", new_point_invoice())
+    left = LeftInFolder()
+    reads: list[str] = []
 
-    left: set[FileStamp] = set()
+    def counting_read(file: UploadedFile) -> ImportResult:
+        reads.append(file.name)
+        return read_fixture(file)
 
-    first = run(repository, archive, folder, left)
+    first = import_from_folder(repository, archive, folder, read=counting_read, left=left)
+    second = import_from_folder(repository, archive, folder, read=counting_read, left=left)
 
     assert first is not None
     assert [p.file_names for p in first.new_metering_points] == [("nowy.pdf",)]
+    assert second is None
+    assert reads == ["nowy.pdf"]
     assert names(folder) == {"nowy.pdf"}
-    assert run(repository, archive, folder, left) is None
+    [point] = left.new_metering_points
+    assert (point.ppe_number, point.address, point.file_names) == (
+        NEW_PPE,
+        HOME.address,
+        ("nowy.pdf",),
+    )
+
+
+def test_adding_new_metering_point_imports_its_invoices_and_clears_them_from_folder(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    put(folder, "nowy.pdf", new_point_invoice())
+    put(folder, "inny.pdf", fixture_text("new_layout_standard_half_year"))
+    left = LeftInFolder()
+    run(repository, archive, folder, left)
+    point = next(p for p in left.new_metering_points if p.ppe_number == NEW_PPE)
+
+    added = add_metering_point_from_folder(
+        repository, archive, folder, point, name="Działka", icon=SiteIcon.OTHER, charges_car=False
+    )
+
+    assert added.point.name == "Działka"
+    assert [f.file_name for f in added.summary.imported] == ["nowy.pdf"]
+    assert [i.number for i in repository.list_invoices(NEW_PPE)] == [MONTHLY_NUMBER]
+    assert names(folder) == {"inny.pdf"}
+    assert run(repository, archive, folder, left) is not None  # lista PPE się zmieniła
+    assert [p.ppe_number for p in left.new_metering_points] == ["590000000000000002"]
+
+
+def test_file_replaced_while_wizard_is_open_stays_in_folder(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    put(folder, "nowy.pdf", new_point_invoice())
+    left = LeftInFolder()
+    run(repository, archive, folder, left)
+    [point] = left.new_metering_points
+    replaced = put(folder, "nowy.pdf", fixture_text("new_layout_standard_half_year"))
+
+    add_metering_point_from_folder(
+        repository, archive, folder, point, name="Działka", icon=SiteIcon.OTHER, charges_car=False
+    )
+
+    assert replaced.read_text(encoding="utf-8") == fixture_text("new_layout_standard_half_year")
+
+
+def test_invoice_left_in_folder_goes_to_metering_point_added_another_way(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    put(folder, "nowy.pdf", new_point_invoice())
+    left = LeftInFolder()
+    run(repository, archive, folder, left)
+    repository.add_metering_point(replace(HOME, ppe_number=NEW_PPE, name="Działka", slug="dzialka"))
+
+    summary = run(repository, archive, folder, left)
+
+    assert summary is not None
+    assert [f.file_name for f in summary.imported] == ["nowy.pdf"]
+    assert names(folder) == set()
+    assert left.new_metering_points == []
+
+
+def test_new_metering_point_is_forgotten_when_its_invoice_leaves_the_folder(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    path = put(folder, "nowy.pdf", new_point_invoice())
+    left = LeftInFolder()
+    run(repository, archive, folder, left)
+    path.unlink()
+
+    run(repository, archive, folder, left)
+
+    assert left.new_metering_points == []
 
 
 def test_file_disappearing_during_import_is_not_an_error(
@@ -231,7 +322,7 @@ def test_file_disappearing_during_import_is_not_an_error(
         return read_fixture(file)
 
     summary = import_from_folder(
-        repository, archive, folder, read=read_while_other_tab_takes_the_rest, left=set()
+        repository, archive, folder, read=read_while_other_tab_takes_the_rest, left=LeftInFolder()
     )
 
     assert summary is not None
@@ -309,7 +400,9 @@ def give_elicznik_data(repository: InMemoryRepository, point: MeteringPoint) -> 
 def run_with_csv(
     repository: InMemoryRepository, archive: FileArchive, folder: Path
 ) -> ImportSummary | None:
-    return import_from_folder(repository, archive, folder, read=read_fixture_or_csv, left=set())
+    return import_from_folder(
+        repository, archive, folder, read=read_fixture_or_csv, left=LeftInFolder()
+    )
 
 
 def test_elicznik_export_goes_to_the_only_metering_point_with_elicznik_data(

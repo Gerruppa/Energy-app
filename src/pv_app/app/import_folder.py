@@ -4,8 +4,9 @@ Powłoka sprawdza folder przy każdym przebiegu strony: sam odczyt listy plików
 (``import_files``, te same reguły co strona „Wgraj pliki”) tylko wtedy, gdy są pliki do
 wzięcia. Po imporcie: zaimportowany plik i duplikat znikają z folderu (kopia zaimportowanego
 jest w archiwum), odrzucony trafia do podfolderu ``Odrzucone`` z plikiem ``<nazwa>.txt``
-z powodem. Faktury (i Noty) nowego PPE zostają w folderze; ich ``FileStamp`` trafia do
-``left``, żeby kolejny przebieg nie czytał ich znowu, dopóki plik się nie zmieni.
+z powodem. Faktury (i Noty) nowego PPE zostają w folderze i trafiają do ``LeftInFolder``:
+kolejny przebieg nie czyta ich znowu, dopóki plik się nie zmieni, a powłoka proponuje dodanie
+PPE kreatorem (``LeftInFolder.new_metering_points``, ``add_metering_point_from_folder``).
 
 Eksport eLicznika (CSV) nie podaje PPE: trafia do PPE z tej samej reguły co domyślny wybór
 na stronie „Wgraj pliki” (``metering_point_for_elicznik_export``). Gdy reguła nie wskazuje
@@ -18,20 +19,26 @@ zniknął w trakcie (np. zabrała go druga karta przeglądarki), nie jest błęd
 zablokowany przez inny program (przeglądarka, synchronizacja) czeka do kolejnego przebiegu.
 """
 
+import hashlib
 import stat
 import time
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pv_app.app.batch_import import (
+    AddedMeteringPoint,
     ImportSummary,
+    NewMeteringPoint,
     Reader,
     UploadedFile,
+    WaitingFile,
+    add_new_metering_point,
     import_files,
     metering_point_for_elicznik_export,
     read_file,
 )
+from pv_app.domain.metering_point import SiteIcon
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.repository import Repository
 
@@ -53,15 +60,49 @@ class FileStamp:
     modified_ns: int
 
 
+@dataclass
+class LeftInFolder:
+    """Faktury (i Noty) nowych PPE zostawione w folderze, odczytane raz. Wywołujący trzyma
+    go między przebiegami. Gdy zmieni się lista PPE (PPE dodany kreatorem albo inną drogą),
+    ``import_from_folder`` zapomina te pliki i czyta je znowu, więc trafiają do dodanego PPE.
+    """
+
+    files: dict[FileStamp, WaitingFile] = field(default_factory=dict)
+    known_points: frozenset[str] | None = None
+
+    @property
+    def new_metering_points(self) -> list[NewMeteringPoint]:
+        """Nowe PPE z Fakturami w folderze, w kolejności nazw plików; Noty bez Faktury
+        swojego PPE w folderze nie tworzą PPE (kreator potrzebuje Faktury)."""
+        points: dict[str, list[WaitingFile]] = {}
+        for waiting in self.files.values():
+            points.setdefault(waiting.ppe_number, []).append(waiting)
+        return [
+            NewMeteringPoint(files)
+            for files in points.values()
+            if any(w.result.invoice is not None for w in files)
+        ]
+
+    def _sync(self, known_points: frozenset[str], in_folder: Iterable[FileStamp]) -> None:
+        """Zapomina wszystko, gdy zmieniła się lista PPE, a pliki, których nie ma już
+        w folderze (albo się zmieniły), zawsze."""
+        if known_points != self.known_points:
+            self.files.clear()
+            self.known_points = known_points
+        present = set(in_folder)
+        self.files = {s: w for s, w in self.files.items() if s in present}
+
+    def _record(self, files: Iterable[tuple[FileStamp, WaitingFile]]) -> None:
+        self.files = dict(sorted([*self.files.items(), *files], key=lambda f: f[0].name))
+
+
 def prepare_import_folder(folder: Path) -> None:
     """Tworzy Folder do importu z podfolderem ``Odrzucone``, jeśli ich nie ma."""
     (folder / REJECTED_FOLDER).mkdir(parents=True, exist_ok=True)
 
 
-def _waiting_in_folder(
-    folder: Path, left: set[FileStamp], now: float
-) -> dict[str, tuple[Path, FileStamp]]:
-    """Pliki do wzięcia, po nazwie."""
+def _files_in_folder(folder: Path, now: float) -> dict[str, tuple[Path, FileStamp]]:
+    """Pliki, które da się importować (bez tymczasowych, ukrytych i świeżych), po nazwie."""
     found: dict[str, tuple[Path, FileStamp]] = {}
     if not folder.is_dir():
         return found
@@ -81,9 +122,7 @@ def _waiting_in_folder(
         hidden = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_HIDDEN
         if not stat.S_ISREG(info.st_mode) or hidden or now - info.st_mtime < SETTLE_SECONDS:
             continue
-        stamp = FileStamp(name, info.st_size, info.st_mtime_ns)
-        if stamp not in left:
-            found[name] = (path, stamp)
+        found[name] = (path, FileStamp(name, info.st_size, info.st_mtime_ns))
     return found
 
 
@@ -98,7 +137,7 @@ def waiting_exports(
     PPE (wtedy plik weźmie ``import_from_folder``, np. po zdjęciu blokady)."""
     if metering_point_for_elicznik_export(repository) is not None:
         return []
-    found = _waiting_in_folder(folder, set(), _now(now))
+    found = _files_in_folder(folder, _now(now))
     return [path for name, (path, _stamp) in found.items() if _is_export(name)]
 
 
@@ -150,7 +189,7 @@ def import_from_folder(
     archive: FileArchive,
     folder: Path,
     *,
-    left: set[FileStamp],
+    left: LeftInFolder,
     read: Reader = read_file,
     now: float | None = None,
 ) -> ImportSummary | None:
@@ -158,14 +197,19 @@ def import_from_folder(
     do wzięcia albo wszystko zniknęło w trakcie.
 
     ``left``: pliki zostawione przez wcześniejsze przebiegi (Faktury nowego PPE); funkcja
-    dopisuje do niego pliki zostawione teraz. Wywołujący trzyma go między przebiegami.
+    dopisuje do niego pliki zostawione teraz i usuwa te, których nie ma już w folderze.
     Eksporty eLicznika bez PPE z reguły nie są czytane, więc nie trafiają do ``left``.
     """
+    in_folder = _files_in_folder(folder, _now(now))
+    left._sync(
+        frozenset(p.ppe_number for p in repository.list_metering_points()),
+        (stamp for _path, stamp in in_folder.values()),
+    )
     export_ppe_number = metering_point_for_elicznik_export(repository)
     to_take = {
         name: found
-        for name, found in _waiting_in_folder(folder, left, _now(now)).items()
-        if export_ppe_number is not None or not _is_export(name)
+        for name, found in in_folder.items()
+        if found[1] not in left.files and (export_ppe_number is not None or not _is_export(name))
     }
     if not to_take:
         return None
@@ -174,8 +218,11 @@ def import_from_folder(
         repository, archive, _uploads(paths.values(), export_ppe_number), read=read
     )
     _clear_taken_files(summary, paths)
-    for point in summary.new_metering_points:
-        left.update(to_take[name][1] for name in point.file_names)
+    left._record(
+        (to_take[waiting.file.name][1], waiting)
+        for point in summary.new_metering_points
+        for waiting in point.files
+    )
     return None if summary.is_empty else summary
 
 
@@ -195,13 +242,47 @@ def import_waiting_export(
     return summary
 
 
+def add_metering_point_from_folder(
+    repository: Repository,
+    archive: FileArchive,
+    folder: Path,
+    new_point: NewMeteringPoint,
+    *,
+    name: str,
+    icon: SiteIcon,
+    charges_car: bool,
+) -> AddedMeteringPoint:
+    """Dodaje PPE z kreatora (``add_new_metering_point``) z Fakturami czekającymi w folderze
+    i porządkuje folder jak ``import_from_folder``. Plik podmieniony pod tą samą nazwą, gdy
+    kreator był otwarty, zostaje: kolejny przebieg przeczyta go jak nowy."""
+    added = add_new_metering_point(
+        repository, archive, new_point, name=name, icon=icon, charges_car=charges_car
+    )
+    unchanged = {
+        w.file.name: folder / w.file.name
+        for w in new_point.files
+        if _content_hash(folder / w.file.name) == w.file.sha256
+    }
+    _clear_taken_files(added.summary, unchanged)
+    return added
+
+
+def _content_hash(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def _clear_taken_files(summary: ImportSummary, paths: dict[str, Path]) -> None:
     """Zaimportowane i duplikaty znikają z folderu, odrzucone trafiają do ``Odrzucone``."""
     taken = [f.file_name for f in summary.imported] + [f.file_name for f in summary.duplicates]
     for name in taken:
-        _remove(paths[name])
+        if name in paths:
+            _remove(paths[name])
     for rejected in summary.rejected:
-        _move_to_rejected(paths[rejected.file_name], rejected.reason)
+        if rejected.file_name in paths:
+            _move_to_rejected(paths[rejected.file_name], rejected.reason)
 
 
 def _plural(count: int, one: str, few: str, many: str) -> str:

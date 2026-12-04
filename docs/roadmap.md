@@ -178,7 +178,7 @@ Kreator przy pierwszym uruchomieniu i dodawanie kolejnych PPE w ustawieniach. Do
 
 ## F10. Folder do importu
 
-**Status:** w trakcie (spec #26; #27 zrobione: Faktury, Noty i Raporty wartości godzinowych z folderu; #28 zrobione: Eksport eLicznika do jedynego PPE z danymi z eLicznika, bez niego wybór PPE w sekcji „Czeka w Folderze do importu” na stronie „Wgraj pliki”; #29–#30 do zrobienia)
+**Status:** w trakcie (spec #26; #27 zrobione: Faktury, Noty i Raporty wartości godzinowych z folderu; #28 zrobione: Eksport eLicznika do jedynego PPE z danymi z eLicznika, bez niego wybór PPE w sekcji „Czeka w Folderze do importu” na stronie „Wgraj pliki”; #29 zrobione: Faktura nowego PPE w folderze prowadzi do kroku nazwy kreatora, także z ekranu powitalnego; #30 do zrobienia)
 
 Cel: pliki zapisane do jednego folderu (Faktury PDF, Raport wartości godzinowych xlsx, Eksport eLicznika CSV) importują się same, bez wchodzenia na stronę „Wgraj pliki”. Pobieranie plików z Taurona zostaje ręczne (ADR 0002); folder jest też miejscem, do którego później może zapisywać automat pobierający Faktury z e-maila.
 

@@ -1,8 +1,11 @@
 """Ekran kreatora „Dodaj punkt poboru”: Faktura → potwierdzenie danych → nazwa, ikona, auto.
 
-Ze strony importu kreator zaczyna się od razu od nazwy (``render_naming_step``), bo
-Faktura nowego PPE jest już odczytana.
+Ze strony importu i z komunikatu o Fakturze nowego PPE w Folderze do importu kreator
+zaczyna się od razu od nazwy (``render_naming_step``), bo Faktura nowego PPE jest już
+odczytana.
 """
+
+from pathlib import Path
 
 import streamlit as st
 
@@ -12,6 +15,7 @@ from pv_app.app.batch_import import (
     add_new_metering_point,
     import_files,
 )
+from pv_app.app.import_folder import add_metering_point_from_folder, folder_message
 from pv_app.app.import_page import (
     ADDED_METERING_POINT,
     EXISTING_METERING_POINT,
@@ -28,6 +32,11 @@ from pv_app.storage.repository import Repository
 
 ADDING_METERING_POINT = "adding_metering_point"
 """Klucz ``st.session_state``: kreator jest otwarty."""
+FROM_IMPORT_FOLDER = "new_metering_point_from_import_folder"
+"""Klucz ``st.session_state``: numer PPE, którego krok nazwy otwarto z komunikatu o Fakturze
+w Folderze do importu."""
+ADDED_FROM_IMPORT_FOLDER = "added_from_import_folder"
+"""Klucz ``st.session_state``: komunikat po dodaniu PPE z folderu i czy coś odrzucono."""
 _WIZARD_UPLOAD = "wizard_upload"
 
 
@@ -39,6 +48,11 @@ def _settlement_text(invoice: Invoice) -> str:
         )
         return f"Net-metering (fotowoltaika){coefficient}"
     return "standardowe (bez fotowoltaiki)"
+
+
+def _close_wizard() -> None:
+    for key in (NEW_METERING_POINT, _WIZARD_UPLOAD, ADDING_METERING_POINT, FROM_IMPORT_FOLDER):
+        st.session_state.pop(key, None)
 
 
 def render_wizard(repository: Repository, archive: FileArchive) -> None:
@@ -74,8 +88,14 @@ def render_wizard(repository: Repository, archive: FileArchive) -> None:
 
 
 def render_naming_step(
-    repository: Repository, archive: FileArchive, new_point: NewMeteringPoint
+    repository: Repository,
+    archive: FileArchive,
+    new_point: NewMeteringPoint,
+    *,
+    import_folder: Path | None = None,
 ) -> None:
+    """``import_folder``: Faktury nowego PPE czekają w Folderze do importu; po dodaniu PPE
+    znikają z folderu, a kreator kończy się na Przeglądzie nowego PPE."""
     st.title("Dodaj punkt poboru")
     invoice = new_point.first_invoice
     header = invoice.header
@@ -115,8 +135,8 @@ def render_naming_step(
         submitted = st.form_submit_button("Zapisz punkt poboru", type="primary")
     if st.button("Anuluj"):
         # Ze strony importu wraca do podsumowania, z ekranu powitalnego zamyka kreator.
-        for key in (NEW_METERING_POINT, _WIZARD_UPLOAD, ADDING_METERING_POINT):
-            st.session_state.pop(key, None)
+        # Z Folderu do importu: pliki zostają w folderze, komunikat wraca.
+        _close_wizard()
         if not st.session_state.get(IMPORTING):
             st.session_state.pop(IMPORT_SUMMARY, None)
         st.rerun()
@@ -124,6 +144,11 @@ def render_naming_step(
         return
     if not name.strip():
         st.error("Podaj nazwę punktu poboru.")
+        return
+    if import_folder is not None:
+        _add_from_import_folder(
+            repository, archive, import_folder, new_point, name, icon, charges_car
+        )
         return
     # PPE, który już jest w aplikacji (podwójne kliknięcie, dodany w międzyczasie), dostaje
     # czekające Faktury bez zmiany ustawień, a kreator wraca do podsumowania.
@@ -149,4 +174,34 @@ def render_naming_step(
         # Nowy PPE otwiera się na Przeglądzie; Okres widoku i zakładka dotyczyły poprzedniego.
         forget_view()
         st.query_params[METERING_POINT_QUERY_KEY] = point.slug
+    st.rerun()
+
+
+def _add_from_import_folder(
+    repository: Repository,
+    archive: FileArchive,
+    import_folder: Path,
+    new_point: NewMeteringPoint,
+    name: str,
+    icon: SiteIcon,
+    charges_car: bool,
+) -> None:
+    """Faktury nowego PPE z folderu są już zaimportowane, więc kreator kończy się na
+    Przeglądzie PPE z komunikatem, a nie na stronie „Wgraj pliki”."""
+    added = add_metering_point_from_folder(
+        repository, archive, import_folder, new_point, name=name, icon=icon, charges_car=charges_car
+    )
+    point = added.point
+    _close_wizard()
+    message = (
+        f"Punkt poboru {point.name} już jest w aplikacji; dodano do niego Faktury."
+        if added.already_existed
+        else f"Dodano punkt poboru {point.name}."
+    )
+    imported = folder_message(added.summary)
+    if imported is not None:
+        message += f" {imported}"
+    st.session_state[ADDED_FROM_IMPORT_FOLDER] = (message, bool(added.summary.rejected))
+    forget_view()
+    st.query_params[METERING_POINT_QUERY_KEY] = point.slug
     st.rerun()
