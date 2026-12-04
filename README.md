@@ -2,7 +2,7 @@
 
 Lokalny dashboard kosztów i energii elektrycznej zbudowany na Fakturach Tauron. Pokazuje, ile prądu dom pobrał z sieci i oddał do niej, ile to kosztowało, co jest w Magazynie energii (net-metering) i kiedy jego porcje wygasną, jakie jest Saldo z Tauronem oraz — gdy wgrasz dane z eLicznika — jak wygląda zużycie godzina po godzinie.
 
-Aplikacja działa na Twoim komputerze, bez serwera i bez konta. Nie łączy się z Tauronem: dane wchodzą z plików, które sam pobierasz (PDF-y Faktur i Raporty wartości godzinowych). Wszystko zostaje w folderze `data/` obok aplikacji.
+Aplikacja działa na Twoim komputerze, bez serwera i bez konta. Nie łączy się z Tauronem: dane wchodzą z plików, które sam pobierasz (PDF-y Faktur, Raporty wartości godzinowych i Eksporty eLicznika). Wszystko zostaje w folderze `data/` obok aplikacji.
 
 Pojęcia pisane wielką literą (Faktura, Magazyn energii, Okres widoku…) są opisane w [GLOSSARY.md](GLOSSARY.md); w aplikacji każde ma podpowiedź „?”.
 
@@ -19,7 +19,7 @@ Pobierz repozytorium jednym ze sposobów:
 - `git clone https://github.com/Gerruppa/Energy-app.git`, albo
 - na GitHubie **Code → Download ZIP** i rozpakuj w dowolnym folderze.
 
-Folder można później skopiować albo przenieść w inne miejsce lub na inny komputer; `Start.bat` sam odtworzy środowisko. Każda kopia ma własne `data/`, więc własne punkty poboru i Faktury.
+Folder można później skopiować albo przenieść w inne miejsce lub na inny komputer; `Start.bat` sam odtworzy środowisko. Kopiując na inny komputer, pomiń folder `.venv` (jest związany z Pythonem tego komputera; `Start.bat` utworzy nowy przy pierwszym starcie). Każda kopia ma własne `data/`, więc własne punkty poboru, Faktury i Folder do importu; żeby przenieść dane, skopiuj też `data/`.
 
 ## Uruchomienie
 
@@ -79,13 +79,13 @@ Obsługiwane są oba układy Faktur Tauron: stary (2022–2025) i nowy. Okres ro
 - **Kontrola sum.** Faktura trafia do bazy tylko wtedy, gdy jej liczby się zgadzają: Pozycje faktury dają Wynik rozliczenia, a Magazyn energii na początku + przyrost − odbiór = stan na koniec. Faktura, która nie przejdzie kontroli, jest odrzucona z podanym powodem.
 - **Duplikaty są pomijane:** ten sam plik (po zawartości) i ten sam dokument (po numerze Faktury) nie wejdą drugi raz. Wgrywanie całego folderu jeszcze raz jest więc bezpieczne.
 - **Raport wartości godzinowych** dopisuje godziny do Profilu godzinowego; nowszy raport nadpisuje te same godziny. Raport punktu poboru, którego nie ma w aplikacji, jest odrzucany: najpierw dodaj punkt poboru z Faktury.
-- **Eksport eLicznika (CSV)** nie podaje numeru punktu poboru, więc przy każdym pliku CSV pojawia się lista punktów poboru; na start wybrany jest ten, który ma już dane z eLicznika. Godziny trafiają do Profilu godzinowego wybranego punktu poboru tak jak z Raportu (nowszy plik nadpisuje te same godziny), a przebudowa bazy pamięta ten wybór. Dzienny eksport zapisuje Sumy dzienne (nowszy plik nadpisuje te same dni); dzień z pełnym Profilem godzinowym i tak liczy się z godzin. Widoki pokażą Sumy dzienne w kolejnym kroku (#24).
+- **Eksport eLicznika (CSV)** nie podaje numeru punktu poboru, więc przy każdym pliku CSV pojawia się lista punktów poboru; na start wybrany jest ten, który ma już dane z eLicznika. Godziny trafiają do Profilu godzinowego wybranego punktu poboru tak jak z Raportu (nowszy plik nadpisuje te same godziny), a przebudowa bazy pamięta ten wybór. Dzienny eksport zapisuje Sumy dzienne (nowszy plik nadpisuje te same dni); dzień z pełnym Profilem godzinowym i tak liczy się z godzin.
 - **Podsumowanie** po imporcie: zaimportowane, duplikaty, odrzucone (każde z przyczyną) i ostrzeżenia parsera.
 - **Archiwum.** Każdy przyjęty plik jest kopiowany do `data/archive/`. Z archiwum aplikacja potrafi odbudować całą bazę, a widok Faktury otwiera z niego oryginalny PDF.
 
 ### Folder do importu
 
-Zamiast wybierać pliki na stronie **Wgraj pliki**, można zapisać je do folderu `Do importu` w katalogu danych aplikacji (`data\Do importu`); otwiera go przycisk **Otwórz folder do importu** w pasku bocznym. Aplikacja sprawdza folder przy każdym otwarciu i odświeżeniu strony (albo po kliknięciu **Sprawdź folder**) i importuje pliki tak samo jak strona **Wgraj pliki**. Na górze strony pojawia się krótki komunikat, ile plików zaimportowano, ile pominięto jako duplikaty i które odrzucono; listę ostatnich importów z folderu pokazuje strona „Dane”.
+Zamiast wybierać pliki na stronie **Wgraj pliki**, można zapisać je do folderu `Do importu` w katalogu danych aplikacji (`data\Do importu`, aplikacja tworzy go sama przy starcie); otwiera go przycisk **Otwórz folder do importu** w pasku bocznym. Aplikacja sprawdza folder przy każdym otwarciu i odświeżeniu strony (albo po kliknięciu **Sprawdź folder**) i importuje pliki tak samo jak strona **Wgraj pliki**. Na górze strony pojawia się krótki komunikat, ile plików zaimportowano, ile pominięto jako duplikaty i które odrzucono; listę ostatnich importów z folderu pokazuje strona „Dane”.
 
 - Zaimportowany plik i duplikat znikają z folderu (kopia zaimportowanego jest w archiwum).
 - Odrzucony plik trafia do podfolderu `Odrzucone`, a obok niego plik `.txt` z powodem. Po poprawce można go wgrać ponownie.
@@ -165,7 +165,7 @@ Faktura jest źródłem prawdy dla kwot, a eLicznik dla profilu godzinowego. Ka�
 
 ## Dane i prywatność
 
-- Baza (`data/pv_app.sqlite3`) i archiwum plików (`data/archive/`) leżą w folderze `data/` obok aplikacji. Folder jest poza gitem i nigdzie nie jest wysyłany.
+- Baza (`data/pv_app.sqlite3`), archiwum plików (`data/archive/`) i Folder do importu (`data/Do importu/`) leżą w folderze `data/` obok aplikacji. Folder jest poza gitem i nigdzie nie jest wysyłany.
 - **Kopia zapasowa:** skopiuj folder `data/`. Gdyby baza się zepsuła, strona „Dane” → przebudowa odtworzy ją z archiwum.
 - Aplikacja nie ma logowania. Działa pod adresem `localhost`, więc jest dostępna tylko na tym komputerze.
 
@@ -180,6 +180,6 @@ Faktura jest źródłem prawdy dla kwot, a eLicznik dla profilu godzinowego. Ka�
 - Stos: Python 3.14, Streamlit, SQLite, pdfplumber, Plotly; zależności przez uv ([ADR 0001](docs/adr/0001-python-streamlit-sqlite.md)).
 - Architektura i moduły: [docs/architecture.md](docs/architecture.md); decyzje: [docs/adr/](docs/adr/); budowa Faktur Tauron i pułapki parsowania: [docs/invoice-structure.md](docs/invoice-structure.md); zasady kodu: [CODING_STANDARDS.md](CODING_STANDARDS.md).
 - Testy: `uv run pytest`; typy i styl: `uv run mypy`, `uv run ruff check .`.
-- Kopia aplikacji do przeniesienia na inny komputer (bez testów, dokumentacji i danych): `uv run python scripts/build_app.py` tworzy folder `Builded app/`; wystarczy go skopiować i uruchomić w nim `Start.bat`.
+- Kopia aplikacji do przeniesienia na inny komputer (bez testów, dokumentacji i danych): `uv run python scripts/build_app.py` tworzy folder `Builded app/` (przebudowa zostawia jego `data/` i `.venv/`); wystarczy go skopiować bez `.venv` i uruchomić w nim `Start.bat`.
 - Dane do oglądania bez ruszania `data/`: `uv run python scripts/seed_demo.py demo-data` (Faktury z fixture'ów i wymyślone eksporty z eLicznika: 4 tygodnie godzin, potem 4 tygodnie Sum dziennych), potem `uv run python -m pv_app --data-dir demo-data --port 8502`.
 - Repozytorium jest publiczne: testy używają wyłącznie syntetycznych fixture'ów, a hook `.githooks/pre-commit` (`git config core.hooksPath .githooks`) blokuje commit z danymi osobowymi.
