@@ -69,6 +69,10 @@ _Avoid_: okres (bez doprecyzowania, gdy chodzi o wybór w widoku)
 **Rozkład na miesiące**:
 Podział Faktury na miesiące kalendarzowe: kWh i Składniki zmienne proporcjonalnie do dni, Składniki stałe po równo na miesiące okresu. Liczby Okresu widoku wycięte z dłuższej Faktury są oznaczone ≈; na wykresach taka Faktura to jeden blok ze średnią miesięczną.
 
+**Podsumowanie roku**:
+Wydruk na 2 strony A4 dla jednego PPE i roku kalendarzowego: Energia pobrana i oddana, Koszt okresu zsumowany za rok, Grupy kosztów, bilans roku Magazynu energii, Saldo na koniec roku i ten sam rok wcześniej, z wykresami i tabelą miesięcy. Liczby z Rozkładu na miesiące, takie same jak w Okresie widoku „Rok”.
+_Avoid_: raport roczny, zestawienie roczne
+
 **Pozycja faktury**:
 Jedna linia kosztu na Fakturze: ilość, cena jednostkowa, kwota netto i brutto.
 _Avoid_: wiersz, opłata (jako ogólne słowo)

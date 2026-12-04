@@ -151,11 +151,47 @@ Otwarte pytania:
 
 ## F7. Zestawienie do druku
 
-**Status:** w trakcie. Zrobione: „Faktura po ludzku” (#7): widok Faktury drukuje się na 1 stronie A4 bez nawigacji, rozwinięta pełna lista Pozycji faktury na 2. stronie. Zostało: Podsumowanie roku.
+**Status:** w trakcie. Zrobione: „Faktura po ludzku” (#7): widok Faktury drukuje się na 1 stronie A4 bez nawigacji, rozwinięta pełna lista Pozycji faktury na 2. stronie. Zostało: Podsumowanie roku (F7a, gotowe do `/to-spec`).
 
 Wydruk dla jednego PPE do segregatora: A4, z przeglądarki (Ctrl+P → drukarka albo „Zapisz jako PDF”), osobny styl druku bez zakładek i przycisków, czytelny w czerni i bieli, prostym językiem.
 - **Faktura po ludzku** (MVP): jedna strona na Fakturę — okres, Podstawa rozliczenia, pobrane i oddane, ruch w Magazynie energii, Koszt okresu z opisem grup kosztów, Saldo po Fakturze, ten sam miesiąc rok wcześniej.
-- **Podsumowanie roku** (zaraz po MVP): 1–2 strony — wykres miesięczny oddane/pobrane, Magazyn energii w czasie, koszt miesięcznie, suma roku.
+- **Podsumowanie roku** (zaraz po MVP): 2 strony A4 na PPE i rok kalendarzowy, szczegóły w F7a.
+
+### F7a. Podsumowanie roku do druku
+
+**Status:** gotowe do `/to-spec` (ustalenia z użytkownikiem XII 2026).
+
+Cel: jeden wydruk na PPE i rok kalendarzowy, który prostym językiem odpowiada na pytania: ile prądu pobraliśmy i oddaliśmy, ile to kosztowało, co działo się z Magazynem energii i jak to wypada względem roku wcześniej. Trafia do segregatora obok „Faktur po ludzku” i jest czytelny w czerni i bieli.
+
+Dane wejściowe: bez nowych importów, tylko to, co już liczą zakładki. `History` z `features/monthly.py` (Rozkład na miesiące, sumy i rok wcześniej), wykresy miesięczne z `features/monthly_figure.py`, `EnergyStore` (stan, przyrosty, Opusty, Wygaśnięcia) i `features/store_expiry.py`, Saldo i Rosnąca nadpłata z `features/balance.py` i `overview/tiles.py`, Grupy kosztów z `features/costs/`, Podstawa rozliczenia, Luki i miesiące bez Faktury z osi czasu Faktur. Styl druku i kontrola stron działają jak w widoku Faktury (`features/invoice_view/page.py`, `scripts/print_check.py`).
+
+Ustalenia z użytkownikiem (XII 2026):
+- Czytelnikami są przede wszystkim rodzice oglądający Dom, a poziom szczegółów odpowiada „Fakturze po ludzku”: proste zdania, bez Pozycji faktury. Mieszkanie (bez fotowoltaiki) dostaje ten sam wydruk bez Energii oddanej i Magazynu energii.
+- Rok to tylko rok kalendarzowy I–XII, czyli ten sam co „Rok” w przełączniku Okresu widoku. Nie ma dowolnych 12 miesięcy ani „roku Magazynu energii”.
+- Wydruk otwiera się na osobnej stronie w powłoce, która nie jest zakładką, tak jak widok Faktury. Rok jest w adresie strony (np. `&podsumowanie=2026`). Przycisk „Podsumowanie roku do druku” pojawia się, gdy Okres widoku to rok. Drukuje się z przeglądarki (Ctrl+P), bez nawigacji i przycisków.
+- Wydruk ma 2 strony A4. Strona 1 to liczby, zdania i rok wcześniej. Strona 2 to wykresy, tabela miesięcy i lista Faktur. `scripts/print_check.py` sprawdza liczbę stron także dla Podsumowania roku.
+- Faktury przechodzące przez granicę roku dzielone są Rozkładem na miesiące, tak jak przy Okresie widoku „Rok”: te same liczby co w Przeglądzie, części dłuższej Faktury oznaczone ≈, z przypisem „część Faktury nr … za okres …”.
+- Rok niepełny (rok bieżący, pierwszy rok PPE, Luka, odczyty szacunkowe) też się drukuje. Na górze strony 1 stoi zdanie o brakach: do kiedy są dane, za które miesiące nie ma Faktury, ile miesięcy opiera się na odczycie szacunkowym 🟡, czy jest Luka. Rok wcześniej liczony jest tylko za te same miesiące, które są w danych.
+- Źródła: na końcu strony 2 drobnym drukiem lista Faktur (i Not obciążeniowych), z których złożono rok: numer, okres, Podstawa rozliczenia. Przy pojedynczych liczbach nie ma odsyłaczy.
+- Strona 1, kafelki, przy każdym rok wcześniej i różnica w %:
+  - Energia pobrana z sieci, w tym z Magazynu energii (Opust);
+  - Energia oddana (tylko PPE z fotowoltaiką);
+  - Koszt roku (suma Kosztów okresu z Bonifikatami) i średnio na miesiąc;
+  - Cena średnia kWh.
+  Bez Ceny krańcowej kWh, cen jednostkowych i Prognoz.
+- Strona 1, zdania na start: 2–3 zdania wyliczone z tych liczb, o faktach i bez ocen, np. o ile mniej / więcej pobrano niż rok wcześniej, jaką część poboru pokrył Magazyn energii, czy coś wygasło.
+- Strona 1, Magazyn energii (tylko net-metering), bilans roku: stan na 1 I → przybyło (Energia oddana × Współczynnik opustu) → odebrane jako Opust → wygasło → stan na 31 XII (z ostatniej Faktury w roku). Obok Udział Sprzedawcy w kWh i Wygaśnięcia w roku w kWh i w dniach poboru (jak w zakładce). Na koniec zdanie o tym, co wygaśnie w pierwszych 3 miesiącach następnego roku, oznaczone jako szacunek.
+- Strona 1, Saldo: jedno zdanie „na koniec roku nadpłata / niedopłata X zł (Faktura nr …)”, a jeśli występuje, także Rosnąca nadpłata. Bez wykresu Salda i bez sumy wpłat.
+- Strona 1, Grupy kosztów: 5 grup za rok w zł i w % Kosztu roku, z rokiem wcześniej. Opis każdej grupy w jednej linii. Akcyza się nie pojawia.
+- Strona 2, wykresy po 12 miesięcy, zachowujące się jak na ekranie (Faktura za kilka miesięcy jako blok ze średnią miesięczną):
+  - energia: oddane w górę, pobrane w dół, kontur roku wcześniej;
+  - koszt miesięcznie z konturem roku wcześniej;
+  - stan Magazynu energii na koniec każdego miesiąca (tylko net-metering).
+  Mieszkanie ma tylko pobrane i koszt.
+- Strona 2, tabela miesięcy: miesiąc, pobrane, w tym z Magazynu energii, oddane, koszt, oznaczenia ≈ (Rozkład na miesiące) i 🟡 (odczyt szacunkowy), wiersz sumy z rokiem wcześniej.
+- Czerń i biel: pobrane i oddane różnią się kierunkiem słupka i jasnością wypełnienia, nie samym kolorem. Rok wcześniej to przerywany kontur. Znaczniki ≈ i 🟡 mają odpowiednik tekstowy.
+
+Otwarte pytania: brak.
 
 ## F8. Punkty poboru w aplikacji
 
