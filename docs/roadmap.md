@@ -178,7 +178,7 @@ Kreator przy pierwszym uruchomieniu i dodawanie kolejnych PPE w ustawieniach. Do
 
 ## F10. Folder do importu
 
-**Status:** gotowe do implementacji
+**Status:** gotowe do implementacji (spec #26; tickety #27–#30, #28–#30 czekają na #27)
 
 Cel: pliki zapisane do jednego folderu (Faktury PDF, Raport wartości godzinowych xlsx, Eksport eLicznika CSV) importują się same, bez wchodzenia na stronę „Wgraj pliki”. Pobieranie plików z Taurona zostaje ręczne (ADR 0002); folder jest też miejscem, do którego później może zapisywać automat pobierający Faktury z e-maila.
 
