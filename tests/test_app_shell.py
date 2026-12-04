@@ -1,5 +1,7 @@
 """Powłoka Streamlit: co widzi użytkownik po starcie."""
 
+import os
+import time
 from calendar import monthrange
 from dataclasses import replace
 from datetime import date, timedelta
@@ -10,7 +12,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from factories import daily_totals, days, forecast, invoice_for
-from pv_app.app.settings import TODAY_ENV, database_path
+from pv_app.app.settings import TODAY_ENV, database_path, import_folder_dir
 from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.invoice import DateRange
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
@@ -667,3 +669,49 @@ def test_invoice_expected_on_the_day_it_usually_arrives_is_not_missing(
     bodies = [h.proto.body for h in app.tabs[0].get("html")]
     assert not [b for b in bodies if "Brakuje Faktury" in b]
     assert any("Faktury są aktualne" in b for b in bodies)
+
+
+def test_invoice_saved_to_import_folder_is_imported_when_page_opens(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Bez syntetycznego PDF-a: plik w folderze to zrzut wierszy, czytany zamiast PDF-a.
+    monkeypatch.setattr(
+        "pv_app.app.batch_import.import_file",
+        lambda content, name: import_document(RawDocument.loads(content.read()), name),
+    )
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.close()
+    folder = import_folder_dir()
+    folder.mkdir()
+    invoice = folder / "faktura.pdf"
+    invoice.write_bytes((FIXTURES / "new_layout_net_metering_monthly.json").read_bytes())
+    os.utime(invoice, (time.time() - 60,) * 2)
+
+    app.run()
+
+    assert not app.exception
+    assert [s.value for s in app.success] == ["Z Folderu do importu: zaimportowano 1 plik."]
+    assert list(app.tabs[2].dataframe[0].value["Okres"]) == ["01.10.2026 – 31.10.2026"]
+    assert [p.name for p in folder.iterdir() if p.is_file()] == []
+    assert {"Otwórz folder do importu", "Sprawdź folder"} <= {b.label for b in app.sidebar.button}
+
+
+def test_welcome_screen_creates_empty_import_folder(app: AppTest) -> None:
+    app.run()
+
+    assert not app.exception
+    assert (import_folder_dir() / "Odrzucone").is_dir()
+    assert [b.label for b in app.button] == ["Dodaj punkt poboru"]
+
+
+def test_check_folder_button_says_when_there_are_no_new_files(app: AppTest) -> None:
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.close()
+    app.run()
+
+    next(b for b in app.sidebar.button if b.label == "Sprawdź folder").click().run()
+
+    assert not app.exception
+    assert app.info[0].value == "W Folderze do importu nie ma nowych plików."

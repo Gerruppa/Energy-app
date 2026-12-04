@@ -1,11 +1,14 @@
 """Powłoka Streamlit. Uruchamiana przez ``Start.bat`` (``python -m pv_app``)."""
 
+import os
+
 import streamlit as st
 
 from pv_app.app.data_page import DATA_PAGE, close_data_page, render_data_page
 from pv_app.app.feature_tabs import render_feature_tabs
+from pv_app.app.import_folder import folder_message, import_from_folder, prepare_import_folder
 from pv_app.app.import_page import IMPORTING, NEW_METERING_POINT, render_import_page
-from pv_app.app.settings import archive_dir, database_path, today
+from pv_app.app.settings import archive_dir, database_path, import_folder_dir, today
 from pv_app.app.settings_page import (
     DELETED_METERING_POINT,
     SETTINGS_PAGE,
@@ -25,11 +28,44 @@ st.set_page_config(page_title="PV app", page_icon="⚡", layout="wide")
 
 repository = SqliteRepository(database_path())
 archive = FileArchive(archive_dir())
+import_folder = import_folder_dir()
+
+# Pliki zostawione w Folderze do importu (Faktury nowego PPE), żeby nie czytać ich co przebieg.
+LEFT_IN_IMPORT_FOLDER = "left_in_import_folder"
+CHECK_IMPORT_FOLDER = "check_import_folder"
 
 
 def _close_pages() -> None:
     close_data_page()
     close_settings_page()
+
+
+def _check_import_folder() -> None:
+    """Import z Folderu do importu przy każdym przebiegu strony; komunikat na górze strony."""
+    prepare_import_folder(import_folder)
+    # Faktury nowego PPE zostawione w folderze czytamy znowu, gdy zmieni się lista PPE
+    # (np. PPE dodany na stronie „Wgraj pliki”).
+    known_points = frozenset(p.ppe_number for p in repository.list_metering_points())
+    points, left = st.session_state.get(LEFT_IN_IMPORT_FOLDER, (None, set()))
+    if points != known_points:
+        left = set()
+    st.session_state[LEFT_IN_IMPORT_FOLDER] = (known_points, left)
+    summary = import_from_folder(repository, archive, import_folder, left=left)
+    message = folder_message(summary) if summary is not None else None
+    if summary is None or message is None:
+        if st.session_state.get(CHECK_IMPORT_FOLDER):
+            st.info("W Folderze do importu nie ma nowych plików.")
+    elif summary.rejected:
+        st.warning(message)
+    else:
+        st.success(message)
+
+
+def _open_import_folder() -> None:
+    """Otwiera Folder do importu w Eksploratorze Windows."""
+    startfile = getattr(os, "startfile", None)
+    if startfile is not None:
+        startfile(import_folder)
 
 
 def _switch_to(slug: str) -> None:
@@ -41,6 +77,7 @@ def _switch_to(slug: str) -> None:
 
 
 try:
+    _check_import_folder()
     metering_points = repository.list_metering_points()
     if (deleted := st.session_state.pop(DELETED_METERING_POINT, None)) is not None:
         st.success(f"Usunięto punkt poboru {deleted} z jego danymi.")
@@ -76,6 +113,16 @@ try:
             _close_pages()
             st.session_state[IMPORTING] = True
             st.rerun()
+        st.sidebar.button(
+            "Otwórz folder do importu",
+            help="Pliki zapisane do tego folderu aplikacja importuje sama przy otwarciu strony.",
+            on_click=_open_import_folder,
+        )
+        st.sidebar.button(
+            "Sprawdź folder",
+            key=CHECK_IMPORT_FOLDER,
+            help="Importuje pliki, które pojawiły się w Folderze do importu.",
+        )
         if st.sidebar.button("Dane", help="Oś czasu Faktur, usuwanie Faktur, przebudowa bazy"):
             close_settings_page()
             st.session_state[DATA_PAGE] = True

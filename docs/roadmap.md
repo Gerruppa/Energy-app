@@ -178,7 +178,7 @@ Kreator przy pierwszym uruchomieniu i dodawanie kolejnych PPE w ustawieniach. Do
 
 ## F10. Folder do importu
 
-**Status:** gotowe do implementacji (spec #26; tickety #27–#30, #28–#30 czekają na #27)
+**Status:** w trakcie (spec #26; #27 zrobione: Faktury, Noty i Raporty wartości godzinowych z folderu; #28–#30 do zrobienia)
 
 Cel: pliki zapisane do jednego folderu (Faktury PDF, Raport wartości godzinowych xlsx, Eksport eLicznika CSV) importują się same, bez wchodzenia na stronę „Wgraj pliki”. Pobieranie plików z Taurona zostaje ręczne (ADR 0002); folder jest też miejscem, do którego później może zapisywać automat pobierający Faktury z e-maila.
 
@@ -191,9 +191,7 @@ Ustalenia z użytkownikiem (XII 2026):
 - Eksport eLicznika trafia do PPE, który jako jedyny ma dane z eLicznika (Profil godzinowy albo Sumy dzienne; dziś Dom). Gdy takiego PPE nie da się wskazać jednoznacznie, plik zostaje w folderze, a aplikacja prosi o wgranie go na stronie „Wgraj pliki”.
 - Faktura z nowego PPE zostaje w folderze; na górze strony zdanie o nowym punkcie poboru (adres z Faktury) z przyciskiem do kreatora, który importuje Faktury tego PPE z folderu.
 - Podsumowanie: krótki komunikat na górze strony po imporcie (zaimportowane, duplikaty, odrzucone z powodem) i lista ostatnich importów z folderu na stronie „Dane”.
-
-Otwarte pytania:
-- Plik jeszcze zapisywany (przeglądarka, synchronizacja) — pomijać pliki tymczasowe (`.crdownload`, `.tmp`, `.part`) i zmienione w ostatnich sekundach?
+- Plik jeszcze zapisywany (przeglądarka, synchronizacja) jest pomijany do kolejnego przebiegu: pliki tymczasowe (`.crdownload`, `.tmp`, `.part`, `~$…`), ukryte i zmienione w ostatnich 5 sekundach (#27).
 
 ## Pomysły
 

@@ -130,6 +130,11 @@ class ImportSummary:
     new_metering_points: list[NewMeteringPoint] = field(default_factory=list)
 
     @property
+    def is_empty(self) -> bool:
+        """Żaden plik nie został zaimportowany, pominięty, odrzucony ani nie czeka."""
+        return not (self.imported or self.duplicates or self.rejected or self.new_metering_points)
+
+    @property
     def waiting_file_count(self) -> int:
         """Pliki czekające na dodanie PPE: nie są zapisane, po wyjściu trzeba je wgrać ponownie."""
         return sum(len(p.files) for p in self.new_metering_points)

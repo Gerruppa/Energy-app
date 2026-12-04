@@ -83,6 +83,15 @@ Obsługiwane są oba układy Faktur Tauron: stary (2022–2025) i nowy. Okres ro
 - **Podsumowanie** po imporcie: zaimportowane, duplikaty, odrzucone (każde z przyczyną) i ostrzeżenia parsera.
 - **Archiwum.** Każdy przyjęty plik jest kopiowany do `data/archive/`. Z archiwum aplikacja potrafi odbudować całą bazę, a widok Faktury otwiera z niego oryginalny PDF.
 
+### Folder do importu
+
+Zamiast wybierać pliki na stronie **Wgraj pliki**, można zapisać je do folderu `Do importu` w katalogu danych aplikacji (`data\Do importu`); otwiera go przycisk **Otwórz folder do importu** w pasku bocznym. Aplikacja sprawdza folder przy każdym otwarciu i odświeżeniu strony (albo po kliknięciu **Sprawdź folder**) i importuje pliki tak samo jak strona **Wgraj pliki**. Na górze strony pojawia się krótki komunikat, ile plików zaimportowano, ile pominięto jako duplikaty i które odrzucono.
+
+- Zaimportowany plik i duplikat znikają z folderu (kopia zaimportowanego jest w archiwum).
+- Odrzucony plik trafia do podfolderu `Odrzucone`, a obok niego plik `.txt` z powodem. Po poprawce można go wgrać ponownie.
+- Na razie z folderu importują się Faktury, Noty obciążeniowe i Raporty wartości godzinowych punktów poboru, które już są w aplikacji. Eksport eLicznika (CSV) i Faktura nowego punktu poboru zostają w folderze: wgraj je na stronie **Wgraj pliki**.
+- Plik jeszcze pobierany (np. `.crdownload`) i zapisany przed chwilą aplikacja weźmie przy kolejnym sprawdzeniu.
+
 ### Jak często
 
 Dane wchodzą wsadowo, np. co 1–4 tygodnie. Aplikacja przypomina sama:

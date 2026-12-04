@@ -28,6 +28,11 @@ def archive_dir() -> Path:
     return data_dir() / "archive"
 
 
+def import_folder_dir() -> Path:
+    """Folder do importu: pliki zapisane tutaj aplikacja importuje sama."""
+    return data_dir() / "Do importu"
+
+
 def parse_today(text: str) -> date:
     """Data „dziś” w zapisie RRRR-MM-DD; inny zapis albo nieistniejący dzień to ``ValueError``
     z czytelnym komunikatem."""
