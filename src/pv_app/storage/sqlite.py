@@ -7,10 +7,15 @@ from pathlib import Path
 from pv_app.domain.daily_total import DailyTotal, combine_daily_totals
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading, day_of_hour
-from pv_app.domain.invoice import DateRange, Invoice
+from pv_app.domain.invoice import DateRange, DocumentKind, Invoice
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.storage.codec import from_json, to_json
-from pv_app.storage.repository import SourceFile
+from pv_app.storage.repository import (
+    FOLDER_IMPORT_LIMIT,
+    FolderImport,
+    FolderImportOutcome,
+    SourceFile,
+)
 
 _MIGRATIONS = (
     """
@@ -86,6 +91,17 @@ _MIGRATIONS = (
         unbalanced_exported_kwh TEXT NOT NULL,
         PRIMARY KEY (ppe_number, day)
     ) WITHOUT ROWID;
+    """,
+    """
+    CREATE TABLE folder_import (
+        imported_at     TEXT NOT NULL,
+        file_name       TEXT NOT NULL,
+        outcome         TEXT NOT NULL,
+        reason          TEXT NOT NULL,
+        ppe_number      TEXT NOT NULL,
+        document_number TEXT NOT NULL,
+        kind            TEXT
+    );
     """,
 )
 """Kolejne wersje schematu; ``PRAGMA user_version`` mówi, ile już wykonano."""
@@ -179,6 +195,7 @@ class SqliteRepository:
                 "hourly_reading",
                 "daily_total",
                 "source_file",
+                "folder_import",
             ):
                 self._connection.execute(f"DELETE FROM {table} WHERE ppe_number = ?", (ppe_number,))
         return [SourceFile(*r) for r in rows]
@@ -435,3 +452,45 @@ class SqliteRepository:
         with self._connection:
             for table in ("invoice", "debit_note", "source_file", "hourly_reading", "daily_total"):
                 self._connection.execute(f"DELETE FROM {table}")
+
+    def add_folder_imports(self, entries: Iterable[FolderImport]) -> None:
+        with self._connection:
+            self._connection.executemany(
+                "INSERT INTO folder_import (imported_at, file_name, outcome, reason, ppe_number,"
+                " document_number, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    (
+                        e.imported_at.isoformat(),
+                        e.file_name,
+                        e.outcome.value,
+                        e.reason,
+                        e.ppe_number,
+                        e.document_number,
+                        None if e.kind is None else e.kind.value,
+                    )
+                    for e in entries
+                ),
+            )
+            self._connection.execute(
+                "DELETE FROM folder_import WHERE rowid NOT IN"
+                " (SELECT rowid FROM folder_import ORDER BY rowid DESC LIMIT ?)",
+                (FOLDER_IMPORT_LIMIT,),
+            )
+
+    def list_folder_imports(self) -> list[FolderImport]:
+        rows = self._connection.execute(
+            "SELECT imported_at, file_name, outcome, reason, ppe_number, document_number, kind"
+            " FROM folder_import ORDER BY rowid DESC"
+        ).fetchall()
+        return [
+            FolderImport(
+                imported_at=datetime.fromisoformat(r[0]),
+                file_name=r[1],
+                outcome=FolderImportOutcome(r[2]),
+                reason=r[3],
+                ppe_number=r[4],
+                document_number=r[5],
+                kind=None if r[6] is None else DocumentKind(r[6]),
+            )
+            for r in rows
+        ]

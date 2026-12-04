@@ -16,6 +16,7 @@ from pv_app.app.batch_import import (
     metering_point_for_elicznik_export,
 )
 from pv_app.app.import_folder import import_waiting_export, waiting_exports
+from pv_app.domain.invoice import DocumentKind
 from pv_app.domain.metering_point import MeteringPoint
 from pv_app.features.navigation import IMPORTING
 from pv_app.storage.archive import FileArchive
@@ -249,9 +250,9 @@ def render_summary(summary: ImportSummary, points: Sequence[MeteringPoint] = ())
     names = {p.ppe_number: p.name for p in points}
     for file in summary.imported:
         target = (
-            ""
-            if file.ppe_number is None
-            else f" do punktu poboru {names.get(file.ppe_number, file.ppe_number)}"
+            f" do punktu poboru {names.get(file.ppe_number, file.ppe_number)}"
+            if file.kind is DocumentKind.ELICZNIK_EXPORT and file.ppe_number is not None
+            else ""
         )
         details = ""
         if file.new_hours is not None:

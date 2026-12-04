@@ -7,7 +7,7 @@ wstrzykniętym czytnikiem zamiast PDF-a; liczby w nich są wymyślone.
 import os
 import time
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -25,11 +25,13 @@ from pv_app.app.import_folder import (
     waiting_exports,
 )
 from pv_app.domain.daily_total import DailyTotal
+from pv_app.domain.invoice import DocumentKind
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.ingest import ImportResult, import_document
 from pv_app.ingest.raw import RawDocument
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.in_memory import InMemoryRepository
+from pv_app.storage.repository import FolderImport, FolderImportOutcome
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MONTHLY = "new_layout_net_metering_monthly"
@@ -458,3 +460,101 @@ def test_elicznik_export_is_not_waiting_for_a_choice_when_the_rule_gives_a_meter
     put_export(folder)
 
     assert waiting_exports(repository, folder) == []
+
+
+def test_folder_run_records_what_happened_to_each_file(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    put(folder, "faktura.pdf")
+    run(repository, archive, folder)
+    put(folder, "ta sama faktura.pdf")
+    put(folder, "zepsuta.pdf", broken_invoice())
+    now = time.time()
+
+    summary = import_from_folder(
+        repository, archive, folder, read=read_fixture, left=LeftInFolder(), now=now
+    )
+
+    assert summary is not None
+    [duplicate], [rejected] = summary.duplicates, summary.rejected
+    at = datetime.fromtimestamp(now)
+    assert repository.list_folder_imports()[:2] == [
+        FolderImport(at, "zepsuta.pdf", FolderImportOutcome.REJECTED, rejected.reason),
+        FolderImport(at, "ta sama faktura.pdf", FolderImportOutcome.DUPLICATE, duplicate.reason),
+    ]
+    assert repository.list_folder_imports()[2:] == [
+        FolderImport(
+            repository.list_folder_imports()[2].imported_at,
+            "faktura.pdf",
+            FolderImportOutcome.IMPORTED,
+            ppe_number=HOME.ppe_number,
+            document_number=MONTHLY_NUMBER,
+            kind=DocumentKind.SETTLEMENT_INVOICE,
+        )
+    ]
+
+
+def test_invoice_of_new_metering_point_is_recorded_once_the_wizard_imports_it(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    put(folder, "nowy.pdf", new_point_invoice())
+    left = LeftInFolder()
+    run(repository, archive, folder, left)
+    assert repository.list_folder_imports() == []
+    [point] = left.new_metering_points
+
+    add_metering_point_from_folder(
+        repository, archive, folder, point, name="Działka", icon=SiteIcon.OTHER, charges_car=False
+    )
+
+    [entry] = repository.list_folder_imports()
+    assert (entry.file_name, entry.outcome, entry.ppe_number) == (
+        "nowy.pdf",
+        FolderImportOutcome.IMPORTED,
+        NEW_PPE,
+    )
+
+
+def test_waiting_elicznik_export_is_recorded_with_the_chosen_metering_point(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    path = put_export(folder)
+
+    import_waiting_export(repository, archive, path, HOME.ppe_number, read=read_fixture_or_csv)
+
+    [entry] = repository.list_folder_imports()
+    assert (entry.file_name, entry.ppe_number, entry.kind) == (
+        "Dane.csv",
+        HOME.ppe_number,
+        DocumentKind.ELICZNIK_EXPORT,
+    )
+
+
+def test_file_that_stays_in_folder_is_recorded_only_once_it_leaves(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    put(folder, "faktura.pdf")
+    run(repository, archive, folder)
+    locked = put(folder, "ta sama faktura.pdf")
+
+    with locked.open("rb"):
+        run(repository, archive, folder)
+        run(repository, archive, folder)
+    run(repository, archive, folder)
+
+    assert [(e.file_name, e.outcome) for e in repository.list_folder_imports()] == [
+        ("ta sama faktura.pdf", FolderImportOutcome.DUPLICATE),
+        ("faktura.pdf", FolderImportOutcome.IMPORTED),
+    ]
+
+
+def test_rejected_file_is_recorded_under_its_name_in_rejected_folder(
+    repository: InMemoryRepository, archive: FileArchive, folder: Path
+) -> None:
+    (folder / REJECTED_FOLDER / "zepsuta.pdf").write_text("wcześniejsza", encoding="utf-8")
+    put(folder, "zepsuta.pdf", broken_invoice())
+
+    run(repository, archive, folder)
+
+    [entry] = repository.list_folder_imports()
+    assert (entry.file_name, entry.outcome) == ("zepsuta (2).pdf", FolderImportOutcome.REJECTED)

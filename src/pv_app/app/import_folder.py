@@ -24,6 +24,7 @@ import stat
 import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from pv_app.app.batch_import import (
@@ -40,7 +41,7 @@ from pv_app.app.batch_import import (
 )
 from pv_app.domain.metering_point import SiteIcon
 from pv_app.storage.archive import FileArchive
-from pv_app.storage.repository import Repository
+from pv_app.storage.repository import FolderImport, FolderImportOutcome, Repository
 
 REJECTED_FOLDER = "Odrzucone"
 SETTLE_SECONDS = 5.0
@@ -167,21 +168,25 @@ def _free_name(folder: Path, name: str) -> Path:
     return target
 
 
-def _move_to_rejected(path: Path, reason: str) -> None:
+def _move_to_rejected(path: Path, reason: str) -> str | None:
+    """Nazwa pliku w ``Odrzucone``; ``None``, gdy plik zniknął albo jest zablokowany (zostaje
+    do kolejnego przebiegu)."""
     target = _free_name(path.parent / REJECTED_FOLDER, path.name)
     try:
         path.rename(target)
-    except OSError:  # zniknął albo jest zablokowany: zostaje do kolejnego przebiegu
-        return
+    except OSError:
+        return None
     target.with_name(f"{target.name}.txt").write_text(reason, encoding="utf-8")
+    return target.name
 
 
-def _remove(path: Path) -> None:
-    """Zablokowany plik zostaje; przy kolejnym przebiegu wróci jako duplikat."""
+def _remove(path: Path) -> bool:
+    """Zablokowany plik zostaje (``False``); przy kolejnym przebiegu wróci jako duplikat."""
     try:
         path.unlink(missing_ok=True)
     except OSError:
-        pass
+        return False
+    return True
 
 
 def import_from_folder(
@@ -217,7 +222,8 @@ def import_from_folder(
     summary = import_files(
         repository, archive, _uploads(paths.values(), export_ppe_number), read=read
     )
-    _clear_taken_files(summary, paths)
+    cleared = _clear_taken_files(summary, paths)
+    _log_folder_imports(repository, summary, cleared, now)
     left._record(
         (to_take[waiting.file.name][1], waiting)
         for point in summary.new_metering_points
@@ -233,12 +239,14 @@ def import_waiting_export(
     ppe_number: str,
     *,
     read: Reader = read_file,
+    now: float | None = None,
 ) -> ImportSummary:
     """Importuje czekający w folderze Eksport eLicznika do PPE wybranego przez użytkownika
     i porządkuje folder jak ``import_from_folder``; plik, który zniknął, daje puste
     podsumowanie."""
     summary = import_files(repository, archive, _uploads([path], ppe_number), read=read)
-    _clear_taken_files(summary, {path.name: path})
+    cleared = _clear_taken_files(summary, {path.name: path})
+    _log_folder_imports(repository, summary, cleared, now)
     return summary
 
 
@@ -251,6 +259,7 @@ def add_metering_point_from_folder(
     name: str,
     icon: SiteIcon,
     charges_car: bool,
+    now: float | None = None,
 ) -> AddedMeteringPoint:
     """Dodaje PPE z kreatora (``add_new_metering_point``) z Fakturami czekającymi w folderze
     i porządkuje folder jak ``import_from_folder``. Plik podmieniony pod tą samą nazwą, gdy
@@ -263,7 +272,8 @@ def add_metering_point_from_folder(
         for w in new_point.files
         if _content_hash(folder / w.file.name) == w.file.sha256
     }
-    _clear_taken_files(added.summary, unchanged)
+    cleared = _clear_taken_files(added.summary, unchanged)
+    _log_folder_imports(repository, added.summary, cleared, now)
     return added
 
 
@@ -274,15 +284,56 @@ def _content_hash(path: Path) -> str | None:
         return None
 
 
-def _clear_taken_files(summary: ImportSummary, paths: dict[str, Path]) -> None:
-    """Zaimportowane i duplikaty znikają z folderu, odrzucone trafiają do ``Odrzucone``."""
+def _clear_taken_files(summary: ImportSummary, paths: dict[str, Path]) -> dict[str, str]:
+    """Zaimportowane i duplikaty znikają z folderu, odrzucone trafiają do ``Odrzucone``.
+    Zwraca pliki, które opuściły folder: nazwa w folderze → nazwa w ``Odrzucone`` (dla
+    usuniętych ta sama nazwa)."""
+    cleared: dict[str, str] = {}
     taken = [f.file_name for f in summary.imported] + [f.file_name for f in summary.duplicates]
     for name in taken:
-        if name in paths:
-            _remove(paths[name])
+        if name in paths and _remove(paths[name]):
+            cleared[name] = name
     for rejected in summary.rejected:
         if rejected.file_name in paths:
-            _move_to_rejected(paths[rejected.file_name], rejected.reason)
+            moved = _move_to_rejected(paths[rejected.file_name], rejected.reason)
+            if moved is not None:
+                cleared[rejected.file_name] = moved
+    return cleared
+
+
+def _log_folder_imports(
+    repository: Repository, summary: ImportSummary, cleared: dict[str, str], now: float | None
+) -> None:
+    """Zapisuje w ``Repository`` (``FolderImport``), co stało się z każdym plikiem. Duplikat
+    i odrzucony mają wpis tylko, gdy opuściły folder (``cleared``; odrzucony pod nazwą
+    w ``Odrzucone``): zablokowany plik nie dopisuje wpisu przy każdym przebiegu. Zaimportowany
+    ma wpis zawsze (jest w bazie), a czekający na dodanie PPE jeszcze go nie ma."""
+    at = datetime.fromtimestamp(_now(now))
+    repository.add_folder_imports(
+        [
+            *(
+                FolderImport(
+                    at,
+                    f.file_name,
+                    FolderImportOutcome.IMPORTED,
+                    ppe_number=f.ppe_number or "",
+                    document_number=f.invoice_number,
+                    kind=f.kind,
+                )
+                for f in summary.imported
+            ),
+            *(
+                FolderImport(at, f.file_name, FolderImportOutcome.DUPLICATE, f.reason)
+                for f in summary.duplicates
+                if f.file_name in cleared
+            ),
+            *(
+                FolderImport(at, cleared[f.file_name], FolderImportOutcome.REJECTED, f.reason)
+                for f in summary.rejected
+                if f.file_name in cleared
+            ),
+        ]
+    )
 
 
 def _plural(count: int, one: str, few: str, many: str) -> str:

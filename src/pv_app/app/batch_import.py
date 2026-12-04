@@ -78,8 +78,7 @@ class ImportedFile:
     new_hours: int | None = None
     """Raport wartości godzinowych, Eksport eLicznika: ile godzin Profilu godzinowego przybyło."""
     ppe_number: str | None = None
-    """Eksport eLicznika: PPE, do którego trafiły godziny albo Sumy dzienne (wybrany przez
-    użytkownika)."""
+    """PPE, do którego trafił dokument (przy Eksporcie eLicznika wybrany przez użytkownika)."""
     new_days: int | None = None
     """Dzienny Eksport eLicznika: ile dni z Sumą dzienną przybyło."""
 
@@ -259,30 +258,25 @@ class _ImportRun:
         # Kopia w archiwum przed zapisem w bazie: kopię bez wpisu wczyta przebudowa bazy.
         archive_name = self._archive.store(file.name, file.content, file.sha256)
         if isinstance(document, Invoice):
-            self._repository.add_invoice(
-                document,
-                source_file=SourceFile(
-                    file.sha256,
-                    file.name,
-                    archive_name,
-                    document.number,
-                    document.header.ppe_number,
-                ),
+            ppe_number, kind = document.header.ppe_number, document.kind
+            source_file = SourceFile(
+                file.sha256, file.name, archive_name, document.number, ppe_number
             )
+            self._repository.add_invoice(document, source_file=source_file)
         else:
-            self._repository.add_debit_note(
-                document,
-                source_file=SourceFile(
-                    file.sha256, file.name, archive_name, document.number, document.ppe_number
-                ),
+            ppe_number, kind = document.ppe_number, DocumentKind.DEBIT_NOTE
+            source_file = SourceFile(
+                file.sha256, file.name, archive_name, document.number, ppe_number
             )
+            self._repository.add_debit_note(document, source_file=source_file)
         self.summary.imported.append(
             ImportedFile(
                 file.name,
                 document.number,
                 archive_name,
                 warnings,
-                document.kind if isinstance(document, Invoice) else DocumentKind.DEBIT_NOTE,
+                kind,
+                ppe_number=ppe_number,
             )
         )
 
@@ -353,7 +347,7 @@ class _ImportRun:
                 if from_elicznik
                 else DocumentKind.HOURLY_VALUES_REPORT,
                 new_hours,
-                ppe_number if from_elicznik else None,
+                ppe_number,
             )
         )
 

@@ -1,5 +1,6 @@
 """Strona „Dane” wybranego PPE: oś czasu Faktur (kompletność i wiarygodność danych), dane
-z eLicznika a Faktury, usunięcie Faktury i przebudowa bazy z archiwum plików.
+z eLicznika a Faktury, usunięcie Faktury, ostatnie importy z Folderu do importu i przebudowa
+bazy z archiwum plików.
 
 Otwierana z paska bocznego, nie jest zakładką: narzędzia porządkowe są dla osoby, która wgrywa
 pliki, a nie dla oglądających dashboard.
@@ -12,8 +13,10 @@ from functools import partial
 import streamlit as st
 
 from pv_app.app.data_maintenance import delete_invoice, rebuild
+from pv_app.app.import_folder import REJECTED_FOLDER
 from pv_app.app.import_page import render_summary
-from pv_app.domain.invoice import SettlementBasis
+from pv_app.domain.invoice import DocumentKind, SettlementBasis
+from pv_app.domain.metering_point import MeteringPoint
 from pv_app.domain.view_period import month_index, month_label
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
@@ -30,13 +33,15 @@ from pv_app.features.invoice_timeline.analysis import (
     invoice_timeline,
 )
 from pv_app.features.invoice_timeline.chart import timeline_figure
-from pv_app.features.navigation import open_invoice
+from pv_app.features.navigation import METERING_POINT_QUERY_KEY, forget_view, open_invoice
 from pv_app.storage.archive import FileArchive
+from pv_app.storage.repository import FOLDER_IMPORT_LIMIT, FolderImport, FolderImportOutcome
 
 DATA_PAGE = "data_page"
 """Klucz ``st.session_state``: strona „Dane” jest otwarta."""
 _TIMELINE_KEY = "data_timeline"
 _INVOICE_LIST_KEY = "data_invoice_list"
+_FOLDER_IMPORTS_KEY = "data_folder_imports"
 _PENDING_DELETE = "data_pending_delete"
 _CONFIRM_REBUILD = "data_confirm_rebuild"
 _REBUILD_SUMMARY = "data_rebuild_summary"
@@ -90,6 +95,7 @@ def render_data_page(context: FeatureContext, archive: FileArchive) -> None:
         comparison = elicznik_comparison(context.repository, point.ppe_number)
         if comparison is not None:
             _render_elicznik_comparison(comparison)
+    _render_folder_imports(context)
     _render_rebuild(context, archive)
 
 
@@ -312,6 +318,83 @@ def _render_elicznik_comparison(comparison: ElicznikComparison) -> None:
             f"Okresy rozliczeniowe sprzed pierwszego dnia danych z eLicznika: "
             f"{comparison.before_elicznik} (pominięte)."
         )
+
+
+_OUTCOMES = {
+    FolderImportOutcome.IMPORTED: "✅ zaimportowany",
+    FolderImportOutcome.DUPLICATE: "duplikat",
+    FolderImportOutcome.REJECTED: "❌ odrzucony",
+}
+_INVOICE_KINDS = (DocumentKind.SETTLEMENT_INVOICE, DocumentKind.CORRECTING_INVOICE)
+
+
+def _folder_import_entry(entry: FolderImport, points: dict[str, MeteringPoint]) -> dict[str, str]:
+    point = points.get(entry.ppe_number)
+    details = entry.reason
+    if entry.outcome is FolderImportOutcome.REJECTED:
+        details += f" Plik leży w podfolderze {REJECTED_FOLDER}."
+    return {
+        "Kiedy": f"{entry.imported_at:%d.%m.%Y %H:%M}",
+        "Plik": entry.file_name,
+        "Wynik": _OUTCOMES[entry.outcome],
+        "Punkt poboru": f"{point.icon.emoji} {point.name}" if point else "",
+        "Dokument": f"{entry.kind.value} {entry.document_number}" if entry.kind else "",
+        "Szczegóły": details.strip(),
+    }
+
+
+def _opens_invoice(entry: FolderImport, context: FeatureContext) -> bool:
+    return (
+        entry.outcome is FolderImportOutcome.IMPORTED
+        and entry.kind in _INVOICE_KINDS
+        and context.repository.has_invoice(entry.document_number)
+    )
+
+
+def _open_from_folder_imports(targets: list[tuple[str, str] | None]) -> None:
+    """Zaimportowana Faktura otwiera się w widoku Faktury swojego PPE (też innego niż
+    oglądany: folder jest wspólny dla wszystkich PPE)."""
+    rows = st.session_state[_FOLDER_IMPORTS_KEY].selection.rows
+    del st.session_state[_FOLDER_IMPORTS_KEY]
+    target = targets[rows[0]] if rows else None
+    if target is None:
+        return
+    slug, number = target
+    close_data_page()
+    forget_view()
+    st.query_params[METERING_POINT_QUERY_KEY] = slug
+    open_invoice(number)
+
+
+def _render_folder_imports(context: FeatureContext) -> None:
+    st.subheader("Ostatnie importy z folderu")
+    entries = context.repository.list_folder_imports()
+    if not entries:
+        st.info(
+            "Z Folderu do importu nie wzięto jeszcze żadnego pliku. Pliki zapisane do niego "
+            "importują się same przy otwarciu strony."
+        )
+        return
+    points = {p.ppe_number: p for p in context.repository.list_metering_points()}
+    targets = [
+        (points[e.ppe_number].slug, e.document_number)
+        if e.ppe_number in points and _opens_invoice(e, context)
+        else None
+        for e in entries
+    ]
+    st.dataframe(
+        [_folder_import_entry(e, points) for e in entries],
+        hide_index=True,
+        key=_FOLDER_IMPORTS_KEY,
+        on_select=partial(_open_from_folder_imports, targets),
+        selection_mode="single-row",
+    )
+    st.caption(
+        f"Ostatnie {FOLDER_IMPORT_LIMIT} plików wziętych z Folderu do importu, wszystkich "
+        "punktów poboru, od najnowszego. Kliknij zaimportowaną Fakturę, żeby otworzyć ją "
+        f"po ludzku. Odrzucony plik leży w podfolderze {REJECTED_FOLDER} razem z plikiem "
+        "tekstowym z powodem."
+    )
 
 
 def _render_rebuild(context: FeatureContext, archive: FileArchive) -> None:

@@ -6,7 +6,7 @@ from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange, Invoice
 from pv_app.domain.metering_point import MeteringPoint
-from pv_app.storage.repository import SourceFile
+from pv_app.storage.repository import FOLDER_IMPORT_LIMIT, FolderImport, SourceFile
 
 
 class InMemoryRepository:
@@ -19,6 +19,7 @@ class InMemoryRepository:
         self._source_files: dict[str, SourceFile] = {}
         self._hourly_readings: dict[tuple[str, datetime, bool], HourlyReading] = {}
         self._daily_totals: dict[tuple[str, date], DailyTotal] = {}
+        self._folder_imports: list[FolderImport] = []
 
     def add_metering_point(self, metering_point: MeteringPoint) -> None:
         self._metering_points.append(metering_point)
@@ -42,6 +43,7 @@ class InMemoryRepository:
         self._daily_totals = {
             k: t for k, t in self._daily_totals.items() if t.ppe_number != ppe_number
         }
+        self._folder_imports = [e for e in self._folder_imports if e.ppe_number != ppe_number]
         deleted = [f for f in self._source_files.values() if f.ppe_number == ppe_number]
         for source_file in deleted:
             del self._source_files[source_file.sha256]
@@ -157,3 +159,9 @@ class InMemoryRepository:
         self._source_files = {}
         self._hourly_readings = {}
         self._daily_totals = {}
+
+    def add_folder_imports(self, entries: Iterable[FolderImport]) -> None:
+        self._folder_imports = [*self._folder_imports, *entries][-FOLDER_IMPORT_LIMIT:]
+
+    def list_folder_imports(self) -> list[FolderImport]:
+        return list(reversed(self._folder_imports))

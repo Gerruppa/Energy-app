@@ -1,11 +1,13 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
 from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
-from pv_app.domain.invoice import DateRange, Invoice
+from pv_app.domain.invoice import DateRange, DocumentKind, Invoice
 from pv_app.domain.metering_point import MeteringPoint
 
 
@@ -28,6 +30,35 @@ class SourceFile:
     raport nieznanego PPE); każda przebudowa bazy uzupełnia to pole."""
 
 
+class FolderImportOutcome(StrEnum):
+    IMPORTED = "zaimportowany"
+    DUPLICATE = "duplikat"
+    REJECTED = "odrzucony"
+
+
+FOLDER_IMPORT_LIMIT = 50
+"""Tyle ostatnich wpisów ``FolderImport`` zostaje w bazie; starsze znikają przy zapisie."""
+
+
+@dataclass(frozen=True)
+class FolderImport:
+    """Plik wzięty z Folderu do importu: co się z nim stało (strona „Dane”, „Ostatnie importy
+    z folderu”). Plik czekający na dodanie PPE nie ma wpisu, dopóki nie trafi do bazy."""
+
+    imported_at: datetime
+    file_name: str
+    outcome: FolderImportOutcome
+    reason: str = ""
+    """Duplikat albo odrzucony: dlaczego (po polsku, jak w podsumowaniu importu)."""
+    ppe_number: str = ""
+    """PPE zaimportowanego dokumentu; pusty, gdy plik nie trafił do bazy (usunięcie PPE usuwa
+    tylko wpisy z jego numerem)."""
+    document_number: str = ""
+    """Numer Faktury albo Noty obciążeniowej; dla Raportu wartości godzinowych i Eksportu
+    eLicznika zakres dni."""
+    kind: DocumentKind | None = None
+
+
 class Repository(Protocol):
     """Zapis obiektów domeny i zapytania potrzebne funkcjom dashboardu."""
 
@@ -41,8 +72,9 @@ class Repository(Protocol):
 
     def delete_metering_point(self, ppe_number: str) -> list[SourceFile]:
         """Usuwa PPE z jego Fakturami, Notami obciążeniowymi, Profilem godzinowym, Sumami
-        dziennymi i wpisami wgranych plików; zwraca usunięte wpisy w kolejności wgrania
-        (kopie w archiwum usuwa wywołujący)."""
+        dziennymi, wpisami wgranych plików i wpisami ``FolderImport`` z jego numerem; zwraca
+        usunięte wpisy wgranych plików w kolejności wgrania (kopie w archiwum usuwa
+        wywołujący)."""
         ...
 
     def add_invoice(self, invoice: Invoice, *, source_file: SourceFile | None = None) -> None:
@@ -130,5 +162,16 @@ class Repository(Protocol):
 
     def clear_documents(self) -> None:
         """Usuwa Faktury, Noty obciążeniowe, wpisy wgranych plików, Profil godzinowy i Sumy
-        dzienne przed przebudową bazy z archiwum; PPE i ich ustawienia zostają."""
+        dzienne przed przebudową bazy z archiwum; PPE, ich ustawienia i wpisy ``FolderImport``
+        zostają."""
+        ...
+
+    def add_folder_imports(self, entries: Iterable[FolderImport]) -> None:
+        """Zapisuje wpisy o plikach z Folderu do importu; zostaje ``FOLDER_IMPORT_LIMIT``
+        najnowszych."""
+        ...
+
+    def list_folder_imports(self) -> list[FolderImport]:
+        """Wpisy o plikach z Folderu do importu od najnowszego (wpisy zapisane razem: od
+        ostatniego na liście)."""
         ...

@@ -828,3 +828,36 @@ def test_cancelled_wizard_leaves_invoice_in_import_folder_and_asks_again(
     assert app.title[0].value == "Witaj!"
     assert _new_metering_point_offer(app)
     assert invoice.exists()
+
+
+def test_data_page_lists_recent_imports_from_import_folder(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "pv_app.app.batch_import.import_file",
+        lambda content, name: import_document(RawDocument.loads(content.read()), name),
+    )
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.close()
+    folder = import_folder_dir()
+    folder.mkdir()
+    monthly = (FIXTURES / "new_layout_net_metering_monthly.json").read_text(encoding="utf-8")
+    for name, text in (
+        ("faktura.pdf", monthly),
+        ("zepsuta.pdf", monthly.replace("Razem (3-4) 0,00", "Razem (3-4) 5,00")),
+    ):
+        (folder / name).write_text(text, encoding="utf-8")
+        os.utime(folder / name, (time.time() - 60,) * 2)
+    app.run()
+
+    next(b for b in app.sidebar.button if b.label == "Dane").click().run()
+
+    assert not app.exception
+    assert "Ostatnie importy z folderu" in [h.value for h in app.subheader]
+    table = app.dataframe[-1].value
+    assert list(table["Plik"]) == ["zepsuta.pdf", "faktura.pdf"]
+    assert list(table["Wynik"]) == ["❌ odrzucony", "✅ zaimportowany"]
+    assert list(table["Punkt poboru"]) == ["", "🏠 Dom"]
+    assert table["Dokument"].iloc[1] == "Faktura rozliczeniowa T/K1/BN000001/0004/26"
+    assert table["Szczegóły"].iloc[0].endswith("Plik leży w podfolderze Odrzucone.")

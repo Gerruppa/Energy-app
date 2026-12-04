@@ -13,13 +13,19 @@ import pytest
 from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
-from pv_app.domain.invoice import DateRange, Invoice
+from pv_app.domain.invoice import DateRange, DocumentKind, Invoice
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.ingest import import_document
 from pv_app.ingest.raw import RawDocument
 from pv_app.storage.codec import to_json
 from pv_app.storage.in_memory import InMemoryRepository
-from pv_app.storage.repository import Repository, SourceFile
+from pv_app.storage.repository import (
+    FOLDER_IMPORT_LIMIT,
+    FolderImport,
+    FolderImportOutcome,
+    Repository,
+    SourceFile,
+)
 from pv_app.storage.sqlite import SqliteRepository
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -387,6 +393,7 @@ def test_source_files_saved_before_they_knew_their_metering_point_get_it_on_migr
     with old:
         old.execute("ALTER TABLE source_file DROP COLUMN ppe_number")
         old.execute("DROP TABLE daily_total")
+        old.execute("DROP TABLE folder_import")
         old.execute("PRAGMA user_version = 5")
         for number, sha in ((invoice.number, "ab"), ("01.10.2025 – 31.10.2025", "cd")):
             old.execute(
@@ -526,3 +533,77 @@ def test_day_with_extra_hour_is_full_at_25_hours_and_partial_day_alone_has_no_to
     assert [(t.day.day, t.imported_kwh, t.has_hours) for t in totals] == [
         (26, Decimal("12.5"), True)
     ]
+
+
+def folder_import(
+    minute: int,
+    file_name: str = "faktura.pdf",
+    outcome: FolderImportOutcome = FolderImportOutcome.IMPORTED,
+    *,
+    ppe: str = HOME.ppe_number,
+) -> FolderImport:
+    return FolderImport(
+        imported_at=datetime(2026, 11, 3, 8, minute),
+        file_name=file_name,
+        outcome=outcome,
+        reason="" if outcome is FolderImportOutcome.IMPORTED else "Powód.",
+        ppe_number=ppe,
+        document_number="T/K1/BN000001/0004/26",
+        kind=DocumentKind.SETTLEMENT_INVOICE,
+    )
+
+
+def test_folder_imports_come_back_newest_first(repository: Repository) -> None:
+    first = [folder_import(1, "a.pdf"), folder_import(1, "b.pdf", FolderImportOutcome.REJECTED)]
+    second = [folder_import(5, "c.pdf", FolderImportOutcome.DUPLICATE, ppe="")]
+
+    repository.add_folder_imports(first)
+    repository.add_folder_imports(second)
+
+    assert repository.list_folder_imports() == [second[0], first[1], first[0]]
+
+
+def test_only_the_newest_folder_imports_are_kept(repository: Repository) -> None:
+    entries = [folder_import(0, f"{n}.pdf") for n in range(FOLDER_IMPORT_LIMIT + 3)]
+
+    repository.add_folder_imports(entries[:10])
+    repository.add_folder_imports(entries[10:])
+
+    assert repository.list_folder_imports() == entries[:2:-1]
+
+
+def test_deleted_metering_point_takes_its_folder_imports_and_rebuild_keeps_them(
+    repository: Repository,
+) -> None:
+    repository.add_metering_point(HOME)
+    other = folder_import(2, "inny.pdf", ppe="590000000000000002")
+    rejected = folder_import(3, "zly.pdf", FolderImportOutcome.REJECTED, ppe="")
+    repository.add_folder_imports([folder_import(1), other, rejected])
+
+    repository.clear_documents()
+    repository.delete_metering_point(HOME.ppe_number)
+
+    assert repository.list_folder_imports() == [rejected, other]
+
+
+def test_database_from_before_folder_imports_gets_them_and_keeps_its_documents(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "old.sqlite3"
+    invoice = fixture_invoice("new_layout_net_metering_monthly")
+    repo = SqliteRepository(path)
+    repo.add_metering_point(HOME)
+    repo.add_invoice(invoice)
+    repo.close()
+    old = sqlite3.connect(path)
+    with old:
+        old.execute("DROP TABLE folder_import")
+        old.execute("PRAGMA user_version = 7")
+    old.close()
+
+    repo = SqliteRepository(path)
+    repo.add_folder_imports([folder_import(1)])
+
+    assert repo.list_invoices(HOME.ppe_number) == [invoice]
+    assert repo.list_folder_imports() == [folder_import(1)]
+    repo.close()

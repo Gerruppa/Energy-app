@@ -85,7 +85,7 @@ Obsługiwane są oba układy Faktur Tauron: stary (2022–2025) i nowy. Okres ro
 
 ### Folder do importu
 
-Zamiast wybierać pliki na stronie **Wgraj pliki**, można zapisać je do folderu `Do importu` w katalogu danych aplikacji (`data\Do importu`); otwiera go przycisk **Otwórz folder do importu** w pasku bocznym. Aplikacja sprawdza folder przy każdym otwarciu i odświeżeniu strony (albo po kliknięciu **Sprawdź folder**) i importuje pliki tak samo jak strona **Wgraj pliki**. Na górze strony pojawia się krótki komunikat, ile plików zaimportowano, ile pominięto jako duplikaty i które odrzucono.
+Zamiast wybierać pliki na stronie **Wgraj pliki**, można zapisać je do folderu `Do importu` w katalogu danych aplikacji (`data\Do importu`); otwiera go przycisk **Otwórz folder do importu** w pasku bocznym. Aplikacja sprawdza folder przy każdym otwarciu i odświeżeniu strony (albo po kliknięciu **Sprawdź folder**) i importuje pliki tak samo jak strona **Wgraj pliki**. Na górze strony pojawia się krótki komunikat, ile plików zaimportowano, ile pominięto jako duplikaty i które odrzucono; listę ostatnich importów z folderu pokazuje strona „Dane”.
 
 - Zaimportowany plik i duplikat znikają z folderu (kopia zaimportowanego jest w archiwum).
 - Odrzucony plik trafia do podfolderu `Odrzucone`, a obok niego plik `.txt` z powodem. Po poprawce można go wgrać ponownie.
@@ -152,6 +152,7 @@ Narzędzia dla osoby, która wgrywa pliki:
 - **oś czasu Faktur:** Okresy rozliczeniowe w kolorze Podstawy rozliczenia, Luki, Nakładanie się, korekty, Noty i przyszłe Prognozy; kliknięcie otwiera Fakturę. Pod osią: ile z ostatnich 12 miesięcy opiera się na odczycie szacunkowym, a ile nie ma Faktury;
 - **lista Faktur z usuwaniem** (po potwierdzeniu; usuwa też kopię z archiwum);
 - **Dane z eLicznika a Faktury:** porównanie kWh z eLicznika (pełne doby godzin albo Sumy dzienne z dziennego eksportu) i z Faktur dla każdego Okresu rozliczeniowego; różnica powyżej 2% jest oznaczona „do sprawdzenia”;
+- **ostatnie importy z folderu:** ostatnie 50 plików wziętych z Folderu do importu (wszystkich punktów poboru): kiedy, plik, wynik (zaimportowany, duplikat, odrzucony z powodem — odrzucony leży w podfolderze `Odrzucone`), punkt poboru i dokument; kliknięcie zaimportowanej Faktury ją otwiera. Lista zostaje po restarcie i po przebudowie bazy, a usunięcie punktu poboru usuwa jego wpisy;
 - **przebudowa bazy:** czyści dokumenty i importuje od nowa wszystkie pliki z archiwum (np. po aktualizacji aplikacji, która lepiej czyta Faktury).
 
 ### Ustawienia (pasek boczny)
