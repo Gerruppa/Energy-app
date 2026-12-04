@@ -1,7 +1,7 @@
 """Kontrola wydruku „Faktura po ludzku” i Podsumowania roku: strona → PDF → liczba stron.
 
     uv run python scripts/print_check.py KATALOG [--url http://localhost:8502] [--ppe dom-1]
-        [--keep KATALOG_PDF] [--podsumowanie]
+        [--keep KATALOG_PDF [--png]] [--podsumowanie]
 
 Bez ``--podsumowanie``: każda Faktura z katalogu danych musi drukować się na 1 stronie A4.
 Z ``--podsumowanie``: Podsumowanie roku każdego PPE i każdego roku z danymi musi drukować się
@@ -13,8 +13,11 @@ Chrome) przez DevTools Protocol: czeka, aż strona Faktury się wyrenderuje, i d
 Ctrl+P, z pełną listą Pozycji faktury zwiniętą. Kod wyjścia 1, gdy któraś strona ma inną
 liczbę stron albo się nie wyrenderowała.
 
-Serwer wczytuje zmieniony kod dopiero przy rerunie w otwartej karcie (klawisz R) albo po
-restarcie: nowa karta, jak ta z wydruku, dostaje kod sprzed zmiany.
+Nowa karta, jak ta z wydruku, dostaje kod sprzed zmiany: po zmianie kodu zrestartuj serwer.
+
+``--keep`` zapisuje PDF-y jako ``SLUG-podsumowanie-RRRR.pdf`` albo ``SLUG-faktura-NUMER.pdf``
+(``/`` w numerze zamienione na ``_``); ``--png`` dokłada obok PNG każdej strony
+(``…-s1.png``), żeby obejrzeć wydruk bez przeglądarki.
 """
 
 import argparse
@@ -47,6 +50,8 @@ BROWSERS = (
 )
 RENDER_TIMEOUT_S = 30
 PRINT_ATTEMPTS = 3
+PNG_DPI = 110
+"""Rozdzielczość PNG z ``--png``: czytelne tabele i opisy osi przy małym pliku."""
 RENDERED = """(() => {
   const title = document.querySelector("h1");
   const ready = %s;
@@ -80,6 +85,8 @@ class PrintedPage:
     print_style: str
     """Fragment stylu druku tej strony."""
     pages: int
+    file_name: str
+    """Nazwa PDF-a bez PPE i rozszerzenia, np. ``podsumowanie-2025``."""
 
 
 class DevTools:
@@ -190,6 +197,7 @@ def _invoice_pages(repository: Repository, ppe_number: str) -> list[PrintedPage]
             ready=INVOICE_READY,
             print_style="st-key-invoice-lines",
             pages=1,
+            file_name=f"faktura-{invoice.number.replace('/', '_')}",
         )
         for invoice in repository.list_invoices(ppe_number)
     ]
@@ -210,6 +218,7 @@ def _summary_pages(repository: Repository, ppe_number: str) -> list[PrintedPage]
             ready=SUMMARY_READY,
             print_style="st-key-summary-page-2",
             pages=2,
+            file_name=f"podsumowanie-{year}",
         )
         for year in range(first, last + 1)
         if year_summary(repository, ppe_number, year, settings.today()) is not None
@@ -236,17 +245,20 @@ async def _check(args: argparse.Namespace, work: Path) -> int:
                 pages = (_summary_pages if args.podsumowanie else _invoice_pages)(
                     repository, point.ppe_number
                 )
-                for n, page in enumerate(pages):
+                for page in pages:
                     query = urllib.parse.urlencode({"ppe": point.slug, **page.query})
                     pdf = await tab.print_page(f"{args.url}/?{query}", page)
                     if pdf is None:
                         verdict, ok = "NIE WYRENDEROWANO", False
                     else:
-                        kind = "podsumowanie" if args.podsumowanie else "faktura"
-                        out = (args.keep or work) / f"{point.slug}-{kind}-{n}.pdf"
+                        out = (args.keep or work) / f"{point.slug}-{page.file_name}.pdf"
                         out.write_bytes(pdf)
                         with pdfplumber.open(out) as document:
                             count = len(document.pages)
+                            if args.png:
+                                for number, sheet in enumerate(document.pages, start=1):
+                                    image = sheet.to_image(resolution=PNG_DPI)
+                                    image.save(out.with_name(f"{out.stem}-s{number}.png"))
                         ok = count == page.pages
                         verdict = _pages_word(count) if ok else _pages_word(count).upper()
                     failed += not ok
@@ -265,11 +277,16 @@ def main() -> None:
     parser.add_argument("--ppe", help="tylko ten PPE (wartość ?ppe=…)")
     parser.add_argument("--keep", type=Path, help="zapisz PDF-y w tym katalogu")
     parser.add_argument(
+        "--png", action="store_true", help="z --keep: zapisz też PNG każdej strony PDF-a"
+    )
+    parser.add_argument(
         "--podsumowanie",
         action="store_true",
         help="sprawdź Podsumowanie roku (2 strony A4) zamiast Faktur (1 strona A4)",
     )
     args = parser.parse_args()
+    if args.png and not args.keep:
+        parser.error("--png wymaga --keep KATALOG_PDF")
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=True)
     # Procesy potomne przeglądarki potrafią jeszcze chwilę trzymać pliki profilu.

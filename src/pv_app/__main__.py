@@ -95,8 +95,8 @@ def main() -> None:
         if not args.no_browser:
             webbrowser.open(url)
         return
-    # Streamlit przeładowuje po zmianie tylko moduły obok main.py albo w PYTHONPATH; z src/
-    # w PYTHONPATH zmiana w features/ czy domain/ działa bez restartu serwera.
+    # Streamlit przeładowuje po zmianie tylko moduły obok main.py albo w PYTHONPATH, więc src/
+    # trafia do PYTHONPATH. Nie zawsze to wystarcza: pewny sposób to restart serwera.
     paths = [str(PACKAGE.parent), *filter(None, [os.environ.get("PYTHONPATH")])]
     os.environ["PYTHONPATH"] = os.pathsep.join(paths)
     if not args.no_browser:
