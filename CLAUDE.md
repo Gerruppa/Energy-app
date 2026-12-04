@@ -8,7 +8,7 @@ Dane wchodzą wsadowo, co 1–4 tygodnie: PDF-y faktur oraz Raport wartości god
 
 ## Mapa dokumentów
 
-- `docs/architecture.md`: moduły, seamy, przepływ danych. Przeczytaj przed dodaniem, przeniesieniem lub zmianą interfejsu modułu.
+- `docs/architecture.md`: moduły, seamy, przepływ danych. Przeczytaj przed dodaniem, przeniesieniem lub zmianą interfejsu modułu. Szczegóły pakietów: `docs/architecture/features.md` (zakładki i strony `features/`) i `docs/architecture/import.md` (import, Folder do importu, „Dane”, „Ustawienia”); czytaj w nich tylko sekcję tego, co zmieniasz.
 - `GLOSSARY.md`: język domeny (PPE, Opust, Magazyn energii, Ładowanie, Cena krańcowa kWh…). Używaj tych terminów w kodzie, testach, UI i commitach; gdy użytkownik mówi inaczej, wskaż konflikt.
 - `docs/adr/`: decyzje i ich powody. Przeczytaj przed zmianą stosu, przechowywania danych lub źródła danych.
 - `docs/invoice-structure.md`: rodzaje dokumentów Tauron, pola i pułapki parsowania. Przeczytaj przed pracą nad importem faktur.
