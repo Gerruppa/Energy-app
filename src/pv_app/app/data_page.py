@@ -335,11 +335,11 @@ def _folder_import_entry(entry: FolderImport, points: dict[str, MeteringPoint]) 
         details += f" Plik leży w podfolderze {REJECTED_FOLDER}."
     return {
         "Kiedy": f"{entry.imported_at:%d.%m.%Y %H:%M}",
-        "Plik": entry.file_name,
         "Wynik": _OUTCOMES[entry.outcome],
+        "Szczegóły": details.strip(),
+        "Plik": entry.file_name,
         "Punkt poboru": f"{point.icon.emoji} {point.name}" if point else "",
         "Dokument": f"{entry.kind.value} {entry.document_number}" if entry.kind else "",
-        "Szczegóły": details.strip(),
     }
 
 
@@ -385,6 +385,11 @@ def _render_folder_imports(context: FeatureContext) -> None:
     st.dataframe(
         [_folder_import_entry(e, points) for e in entries],
         hide_index=True,
+        # Powód odrzucenia obok wyniku; długa nazwa pliku (np. Raportu) nie spycha go w bok.
+        column_config={
+            "Szczegóły": st.column_config.TextColumn(width="large"),
+            "Plik": st.column_config.TextColumn(width="medium"),
+        },
         key=_FOLDER_IMPORTS_KEY,
         on_select=partial(_open_from_folder_imports, targets),
         selection_mode="single-row",
