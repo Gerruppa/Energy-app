@@ -4,7 +4,8 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
-from factories import correcting, invoice_for, store_invoice
+from factories import correcting, forecast, invoice_for, store_invoice
+from pv_app.domain.cost_groups import CostGroup
 from pv_app.domain.debit_note import DebitNote, DebitNoteItem
 from pv_app.domain.invoice import DateRange, Invoice, ReadingType, SettlementBasis, Source
 from pv_app.domain.view_period import ViewPeriod, ViewPeriodKind
@@ -13,6 +14,7 @@ from pv_app.features.costs.analysis import cost_summary
 from pv_app.features.energy_store.analysis import energy_store_view
 from pv_app.features.monthly import year_over_year
 from pv_app.features.overview.analysis import store_tile
+from pv_app.features.overview.tiles import overpayment_signal
 from pv_app.features.year_summary.analysis import year_summary
 from pv_app.storage.in_memory import InMemoryRepository
 
@@ -530,3 +532,246 @@ def test_expiry_inside_a_longer_invoice_is_counted_in_days_of_the_portion_expiry
     assert outlook.overdue
     assert expiry.month == outlook.month == 2026 * 12 + 10
     assert expiry.days == outlook.lost_days
+
+
+def settled(invoice: Invoice, balance: str, issued: date | None = None) -> Invoice:
+    """Faktura z Saldem ``balance``, wystawiona 5 dni po końcu okresu (albo ``issued``)."""
+    issue_date = issued or date.fromordinal(invoice.header.billing_period.end.toordinal() + 5)
+    return replace(
+        invoice,
+        header=replace(invoice.header, issue_date=issue_date, billing_frequency_months=1),
+        summary=replace(invoice.summary, account_balance=Decimal(balance)),
+    )
+
+
+def test_balance_at_the_end_of_the_year_includes_a_debit_note_issued_after_the_last_invoice() -> (
+    None
+):
+    invoices = monthly_invoices(2026, "100", "50", "40.00")
+    invoices[-1] = settled(invoices[-1], "120.00")
+    repository = repository_with(*invoices)
+    refund = replace(note("N/1", date(2027, 1, 20)), amount_due=Decimal("-30.00"))
+    repository.add_debit_note(refund)
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.balance is not None
+    assert summary.balance.amount == Decimal("150.00")
+    assert summary.balance_sentence == (
+        f"Saldo na koniec roku: nadpłata 150,00 zł według Faktury nr {invoices[-1].number}"
+        " z Notą obciążeniową N/1."
+    )
+
+
+def test_underpayment_at_the_end_of_the_year_names_the_invoice() -> None:
+    invoices = monthly_invoices(2026, "100", "50", "40.00")
+    invoices[-1] = settled(invoices[-1], "-35.50")
+
+    summary = year_summary(repository_with(*invoices), HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.balance_sentence == (
+        f"Saldo na koniec roku: niedopłata 35,50 zł według Faktury nr {invoices[-1].number}."
+    )
+
+
+def test_balance_without_account_balance_on_the_invoice_gives_only_its_amount_due() -> None:
+    invoices = monthly_invoices(2026, "100", "50", "40.00")
+    last = settled(invoices[-1], "0")
+    invoices[-1] = replace(
+        last, summary=replace(last.summary, account_balance=None, amount_due=Decimal("-66.67"))
+    )
+
+    summary = year_summary(repository_with(*invoices), HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.balance_sentence == (
+        f"Saldo na koniec roku: Faktura nr {invoices[-1].number} go nie podaje, tylko kwotę "
+        "do zwrotu: 66,67 zł."
+    )
+
+
+def rising_overpayment() -> list[Invoice]:
+    """2026 z miesięcznych Faktur; nadpłata rośnie na 4 ostatnich, a ostatnia ma harmonogram
+    Prognoz z wpłatami w 2027."""
+    balances = ["0.00"] * 8 + ["100.00", "200.00", "300.00", "400.00"]
+    year = monthly_invoices(2026, "100", "50", "40.00")
+    invoices = [settled(i, amount) for i, amount in zip(year, balances, strict=True)]
+    invoices[-1] = replace(
+        invoices[-1],
+        forecasts=(
+            forecast("P/1", month(2027, 1), date(2027, 1, 15), "100.00"),
+            forecast("P/2", month(2027, 2), date(2027, 3, 15), "100.00"),
+        ),
+    )
+    return invoices
+
+
+def test_rising_overpayment_is_shown_when_the_overview_signal_shows_on_the_same_day() -> None:
+    repository = repository_with(*rising_overpayment())
+    year = Filters(ppe_number=HOME, view_period=ViewPeriod.of_year(2026))
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.overpayment == overpayment_signal(repository, year, TODAY)
+    assert summary.overpayment is not None
+    assert "Nadpłata rosła na 3 ostatnich Fakturach" in summary.balance_sentence
+    assert "zwrot nadpłaty albo o obniżenie Prognoz" in summary.balance_sentence
+
+
+def test_rising_overpayment_is_not_shown_without_the_overview_signal() -> None:
+    # Po terminie ostatniej Prognozy harmonogram nie przewiduje dalszych wpłat.
+    later = date(2027, 4, 1)
+    repository = repository_with(*rising_overpayment())
+
+    summary = year_summary(repository, HOME, 2026, later)
+
+    assert summary is not None
+    year = Filters(ppe_number=HOME, view_period=ViewPeriod.of_year(2026))
+    assert overpayment_signal(repository, year, later) is None
+    assert summary.overpayment is None
+    assert "rosła" not in summary.balance_sentence
+
+
+def test_cost_groups_add_up_to_the_year_cost_with_discounts_as_on_the_costs_tab() -> None:
+    invoices = [
+        invoice_for(month(2026, m), "100", "50", variable_gross="30.00", fixed_gross="10.00")
+        for m in range(1, 13)
+    ]
+    repository = repository_with(*invoices)
+    repository.add_debit_note(replace(note("N/1", date(2026, 6, 20)), amount_due=Decimal("-6.00")))
+    year = Filters(ppe_number=HOME, view_period=ViewPeriod.of_year(2026))
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+    costs = cost_summary(repository, year)
+
+    assert summary is not None and costs is not None
+    groups = summary.cost_groups
+    assert [g.group for g in groups] == [
+        CostGroup.ENERGY,
+        CostGroup.VARIABLE_DISTRIBUTION,
+        CostGroup.PER_KWH_FEES,
+        CostGroup.CAPACITY,
+        CostGroup.FIXED_FEES,
+    ]
+    assert {g.group: g.gross for g in groups} == dict(costs.current.cost_groups)
+    assert sum((g.gross for g in groups), Decimal(0)) + summary.current.discounts == (
+        summary.current.period_cost
+    )
+    distribution = groups[1]
+    assert distribution.gross == Decimal("360.00")
+    assert distribution.share == distribution.gross / summary.current.period_cost * 100
+    assert distribution.year_earlier is None
+
+
+def test_cost_groups_have_the_year_earlier_for_the_same_months() -> None:
+    repository = repository_with(
+        *monthly_invoices(2025, "100", "50", "20.00"), *monthly_invoices(2026, "100", "50", "40.00")
+    )
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    distribution = summary.cost_groups[1]
+    assert (distribution.gross, distribution.year_earlier) == (Decimal("480.00"), Decimal("240.00"))
+    assert summary.cost_groups[0].year_earlier == Decimal("0")
+
+
+EVALUATIONS = ("dobrze", "źle", "niestety", "świetn", "lepiej", "gorzej", "warto", "!")
+
+
+def assert_facts_only(sentences: tuple[str, ...]) -> None:
+    assert 2 <= len(sentences) <= 3
+    for sentence in sentences:
+        assert not any(word in sentence.lower() for word in EVALUATIONS), sentence
+
+
+def test_lead_sentences_for_less_import_than_the_year_earlier_and_no_expiry() -> None:
+    repository = repository_with(
+        *[
+            store_invoice(month(2025, m), "0", "0", "0", imported="100", discount="0")
+            for m in range(1, 13)
+        ],
+        *[
+            store_invoice(month(2026, m), "0", "20", "0", imported="90", discount="20")
+            for m in range(1, 13)
+        ],
+    )
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.lead_sentences == (
+        "Pobraliście z sieci 1 080 kWh, o 10% (120 kWh) mniej niż rok wcześniej.",
+        "Magazyn energii pokrył 22% prądu pobranego z sieci (240 kWh).",
+        "Z Magazynu energii nic w roku nie wygasło.",
+    )
+    assert_facts_only(summary.lead_sentences)
+
+
+def test_lead_sentence_for_an_expiry_in_the_year() -> None:
+    summary = year_summary(expiring_store(), HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.lead_sentences[2] == "Z Magazynu energii wygasło w roku 40 kWh."
+    assert_facts_only(summary.lead_sentences)
+
+
+def test_lead_sentence_for_import_more_than_the_year_earlier() -> None:
+    repository = repository_with(
+        *monthly_invoices(2025, "100", "50", "40.00"), *monthly_invoices(2026, "125", "50", "40.00")
+    )
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.lead_sentences[0] == (
+        "Pobraliście z sieci 1 500 kWh, o 25% (300 kWh) więcej niż rok wcześniej."
+    )
+    assert_facts_only(summary.lead_sentences)
+
+
+def test_lead_sentence_for_almost_the_same_import_and_only_the_same_months() -> None:
+    repository = repository_with(
+        *monthly_invoices(2025, "1000", "50", "40.00"),
+        *[invoice_for(month(2026, m), "1004", "50") for m in range(1, 4)],
+    )
+
+    summary = year_summary(repository, HOME, 2026, date(2026, 5, 1))
+
+    assert summary is not None
+    assert summary.lead_sentences[0] == (
+        "Pobraliście z sieci 3 012 kWh, prawie tyle samo co rok wcześniej w tych samych "
+        "miesiącach (różnica poniżej 1%)."
+    )
+    assert_facts_only(summary.lead_sentences)
+
+
+def test_lead_sentences_without_net_metering_have_no_energy_store() -> None:
+    repository = repository_with(
+        *[invoice_for(month(2025, m), "100", variable_gross="40.00") for m in range(1, 13)],
+        *[invoice_for(month(2026, m), "80", variable_gross="50.00") for m in range(1, 13)],
+    )
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.lead_sentences == (
+        "Pobraliście z sieci 960 kWh, o 20% (240 kWh) mniej niż rok wcześniej.",
+        "Koszt roku: 600,00 zł, o 25% (120,00 zł) więcej niż rok wcześniej.",
+    )
+    assert_facts_only(summary.lead_sentences)
+
+
+def test_lead_sentences_in_the_first_year_say_there_is_nothing_to_compare() -> None:
+    repository = repository_with(*monthly_invoices(2026, "100", "50", "40.00"))
+
+    summary = year_summary(repository, HOME, 2026, TODAY)
+
+    assert summary is not None
+    assert summary.lead_sentences[0] == (
+        "Pobraliście z sieci 1 200 kWh; za rok wcześniej brak danych do porównania."
+    )
+    assert_facts_only(summary.lead_sentences)

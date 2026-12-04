@@ -79,3 +79,20 @@ def group_text(group: CostGroup, net_metering: bool) -> str:
     """Opis Grupy kosztów prostym językiem, z dopiskiem o Magazynie energii przy net-meteringu."""
     base, with_pv = GROUP_TEXTS[group]
     return base + (with_pv if net_metering else "")
+
+
+GROUP_LINES = {
+    CostGroup.ENERGY: ("Sam prąd pobrany z sieci.", " kWh z Magazynu energii są tu za darmo."),
+    CostGroup.VARIABLE_DISTRIBUTION: ("Przesłanie każdej kWh siecią Taurona.", ""),
+    CostGroup.PER_KWH_FEES: ("Opłata OZE i kogeneracyjna od każdej pobranej kWh.", ""),
+    CostGroup.CAPACITY: ("Stała miesięczna kwota za gotowość elektrowni na szczyty.", ""),
+    CostGroup.FIXED_FEES: ("Podłączenie, odczyty i rozliczenia, niezależnie od zużycia.", ""),
+    CostGroup.UNRECOGNIZED: ("Pozycje, których aplikacja nie zna; sprawdźcie je w PDF-ie.", ""),
+}
+"""Opis grupy w jednej linii (wydruk); drugi tekst dochodzi przy net-meteringu."""
+
+
+def group_line(group: CostGroup, net_metering: bool) -> str:
+    """Opis Grupy kosztów w jednej linii, do tabeli na wydruku."""
+    base, with_pv = GROUP_LINES[group]
+    return base + (with_pv if net_metering else "")

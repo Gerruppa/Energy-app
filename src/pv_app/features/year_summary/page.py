@@ -8,7 +8,7 @@ nawigację, pasek boczny i przyciski.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -22,6 +22,7 @@ from pv_app.features.monthly import InvoiceRef, PeriodTotals
 from pv_app.features.monthly_figure import cost_figure, energy_figure
 from pv_app.features.navigation import close_year_summary
 from pv_app.features.print_style import print_style
+from pv_app.features.terms import group_line
 from pv_app.features.year_summary.analysis import (
     DataGaps,
     StoreYear,
@@ -85,9 +86,12 @@ def render_year_summary_page(context: FeatureContext, requested: str) -> None:
     st.title(f"Podsumowanie roku {year}")
     st.markdown(f"**{point.name}** · {point.address}")
     st.markdown(summary.data_gaps_sentence)
+    st.markdown(" ".join(summary.lead_sentences))
     _render_tiles(summary)
     if summary.energy_store is not None:
         _render_store(summary.energy_store)
+    st.markdown(summary.balance_sentence)
+    _render_cost_groups(summary, point.net_metering)
     with st.container(key=SECOND_PAGE):
         _render_charts(summary, point.net_metering)
         _render_month_table(summary, point.net_metering)
@@ -218,6 +222,56 @@ def _render_store(store: StoreYear) -> None:
         f"Udział Sprzedawcy: {fmt.kwh(store.seller_share_kwh)} oddanej energii nie trafiło do "
         f"Magazynu energii. {store.expired_sentence} {store.outlook_sentence}"
     )
+
+
+def _percent(share: Decimal | None) -> str:
+    if share is None:
+        return "—"
+    # Groszowe Bonifikaty dają „0%”, nie „-0%”.
+    return f"{fmt.decimal_pl(share.quantize(Decimal(1), ROUND_HALF_UP) + 0)}%"
+
+
+def _render_cost_groups(summary: YearSummary, net_metering: bool) -> None:
+    """Grupy kosztów za rok z udziałem w Koszcie roku i rokiem wcześniej, jak zakładka Koszty
+    (Bonifikaty osobnym wierszem, bez Akcyzy)."""
+    current, earlier = summary.current, summary.year_earlier
+    mark = "≈ " if current.approximate else ""
+    earlier_mark = "≈ " if earlier is not None and earlier.approximate else ""
+    same = "" if len(current.months) == 12 else " (te same miesiące)"
+
+    def year_earlier_cell(value: Decimal | None) -> str:
+        return _no_break(earlier_mark + fmt.zl(value)) if value is not None else "brak danych"
+
+    lines = [
+        f"| Grupa | Za rok | % Kosztu roku | Rok wcześniej{same} | Co to jest |",
+        "|---|--:|--:|--:|---|",
+    ]
+    lines += [
+        f"| {row.group.value} | {_no_break(mark + fmt.zl(row.gross))} | "
+        f"{_percent(row.share)} | {year_earlier_cell(row.year_earlier)} | "
+        f"{group_line(row.group, net_metering)} |"
+        for row in summary.cost_groups
+    ]
+    cost = current.period_cost
+    discounts_share = current.discounts / cost * 100 if cost else None
+    if current.discounts or (earlier is not None and earlier.discounts):
+        lines.append(
+            f"| Bonifikaty | {_no_break(mark + fmt.zl(current.discounts))} | "
+            f"{_percent(discounts_share)} | "
+            f"{year_earlier_cell(earlier.discounts if earlier is not None else None)} | "
+            "Obniżki z Faktur i Not obciążeniowych, z groszowymi zaokrągleniami VAT. |"
+        )
+    lines.append(
+        f"| **Koszt roku** | **{_no_break(mark + fmt.zl(current.period_cost))}** | 100% | "
+        f"{year_earlier_cell(earlier.period_cost if earlier is not None else None)} |  |"
+    )
+    st.subheader("Za co płacicie")
+    st.markdown("\n".join(lines))
+
+
+def _no_break(text: str) -> str:
+    """Kwota w jednym wierszu (twarda spacja w ``1 234,56 zł``)."""
+    return text.replace(" ", " ")
 
 
 def _for_print(figure: go.Figure) -> go.Figure:

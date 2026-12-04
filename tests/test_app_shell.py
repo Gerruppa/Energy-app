@@ -400,6 +400,23 @@ def test_year_summary_has_energy_store_balance_of_the_year(app: AppTest) -> None
     assert "Szacunek od stanu na 31.10.2026" in text
 
 
+def test_year_summary_first_page_has_lead_sentences_balance_and_cost_groups(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["podsumowanie"] = "2026"
+
+    app.run()
+
+    assert not app.exception
+    text = " ".join(m.value for m in app.markdown)
+    assert "Pobraliście z sieci 1 000 kWh; za rok wcześniej brak danych do porównania." in text
+    assert "Saldo na koniec roku:" in text
+    assert "Za co płacicie" in [h.value for h in app.subheader]
+    groups = next(m.value for m in app.markdown if "| Grupa |" in m.value)
+    assert "| Dystrybucja zmienna |" in groups
+    assert "**Koszt roku**" in groups
+    assert "Akcyza" not in groups
+
+
 def test_year_summary_second_page_has_charts_month_table_and_sources(app: AppTest) -> None:
     _home_with_invoices_of_2026()
     app.query_params["podsumowanie"] = "2026"
@@ -437,6 +454,9 @@ def test_year_summary_without_net_metering_has_no_exported_energy_tile(app: AppT
     assert "Oddane" not in table and "Magazynu" not in table
     assert "Energia pobrana z sieci miesięcznie" in [h.value for h in app.subheader]
     assert not any("Magazyn energii" in h.value for h in app.subheader)
+    text = " ".join(m.value for m in app.markdown)
+    assert "Koszt roku: 480,00 zł" in text
+    assert "Magazyn energii pokrył" not in text
     assert len(app.get("plotly_chart")) == 2
 
 

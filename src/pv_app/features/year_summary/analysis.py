@@ -1,15 +1,17 @@
 """Podsumowanie roku: liczby jednego PPE za rok kalendarzowy.
 
 Czysta analiza na ``Repository``; „dziś” podaje wywołujący. Składa istniejące moduły
-(``History`` z Rozkładem na miesiące, oś czasu Faktur) bez własnej logiki liczącej, więc
-liczby są te same co w Przeglądzie i Kosztach dla Okresu widoku „Rok”.
+(``History`` z Rozkładem na miesiące, oś czasu Faktur, Saldo i sygnał Rosnącej nadpłaty
+z Przeglądu) bez własnej logiki liczącej, więc liczby są te same co w Przeglądzie i Kosztach
+dla Okresu widoku „Rok”.
 """
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
+from pv_app.domain.cost_groups import CostGroup
 from pv_app.domain.energy_store import EnergyStore, MovementKind, StoreMovement
 from pv_app.domain.invoice import DateRange, SettlementBasis
 from pv_app.domain.view_period import (
@@ -19,6 +21,7 @@ from pv_app.domain.view_period import (
     month_index,
 )
 from pv_app.features import formatting as fmt
+from pv_app.features.base import Filters
 from pv_app.features.invoice_timeline.analysis import (
     InvoiceTimeline,
     TimelineNote,
@@ -32,6 +35,12 @@ from pv_app.features.monthly import (
     PeriodTotals,
     build_chart,
     months_of,
+)
+from pv_app.features.overview.tiles import (
+    Balance,
+    OverpaymentSignal,
+    balance,
+    overpayment_signal,
 )
 from pv_app.features.store_expiry import (
     ExpiryOutlook,
@@ -172,6 +181,18 @@ class StoreYear:
 
 
 @dataclass(frozen=True)
+class CostGroupRow:
+    """Grupa kosztów za rok, jak w zakładce Koszty dla Okresu widoku „Rok”."""
+
+    group: CostGroup
+    gross: Decimal
+    share: Decimal | None
+    """Procent Kosztu roku; ``None`` przy zerowym Koszcie roku."""
+    year_earlier: Decimal | None
+    """Te same miesiące rok wcześniej; ``None`` bez danych za rok wcześniej."""
+
+
+@dataclass(frozen=True)
 class YearSummary:
     year: int
     current: PeriodTotals
@@ -191,6 +212,112 @@ class YearSummary:
     energy_store: StoreYear | None
     """Magazyn energii w roku; ``None`` bez net-meteringu albo bez Faktury z Rozliczeniem OZE
     zakończonej do końca roku."""
+    balance: Balance | None
+    """Saldo na koniec roku, jak kafelek Salda w Przeglądzie dla Okresu widoku „Rok” (z Notami
+    obciążeniowymi wystawionymi po ostatniej Fakturze roku); ``None`` bez Faktury zakończonej
+    do końca roku."""
+    overpayment: OverpaymentSignal | None
+    """Rosnąca nadpłata, gdy Przegląd pokazuje ją dla tego roku w tym samym dniu."""
+
+    @property
+    def cost_groups(self) -> tuple[CostGroupRow, ...]:
+        """Pięć Grup kosztów (i Pozycje nierozpoznane, gdy są) w kolejności z ``GLOSSARY.md``.
+        Razem z Bonifikatami (``current.discounts``) dają Koszt roku."""
+        current, earlier = self.current.cost_groups, self.year_earlier
+        cost = self.current.period_cost
+        return tuple(
+            CostGroupRow(
+                group=group,
+                gross=current.get(group, Decimal(0)),
+                share=current.get(group, Decimal(0)) / cost * 100 if cost else None,
+                year_earlier=(
+                    earlier.cost_groups.get(group, Decimal(0)) if earlier is not None else None
+                ),
+            )
+            for group in CostGroup
+            if group is not CostGroup.UNRECOGNIZED
+            or group in current
+            or (earlier is not None and group in earlier.cost_groups)
+        )
+
+    @property
+    def balance_sentence(self) -> str:
+        """Saldo na koniec roku jednym zdaniem i Rosnąca nadpłata, gdy występuje."""
+        result = self.balance
+        if result is None:
+            return "Saldo na koniec roku: brak Faktury zakończonej do końca roku."
+        invoice = f"Faktury nr {result.invoice_number}"
+        notes = (
+            f" z Notą obciążeniową {', '.join(result.debit_notes)}" if result.debit_notes else ""
+        )
+        amount = fmt.zl(abs(result.amount))
+        if not result.from_account:
+            what = "do zwrotu" if result.overpaid else "do zapłaty"
+            return (
+                f"Saldo na koniec roku: Faktura nr {result.invoice_number} go nie podaje, "
+                f"tylko kwotę {what}: {amount}."
+            )
+        if result.amount == 0:
+            sentence = f"Saldo na koniec roku: rozliczone na zero według {invoice}{notes}."
+        else:
+            what = "nadpłata" if result.overpaid else "niedopłata"
+            sentence = f"Saldo na koniec roku: {what} {amount} według {invoice}{notes}."
+        signal = self.overpayment
+        if signal is None:
+            return sentence
+        return (
+            f"{sentence} Nadpłata rosła na {len(signal.invoices)} ostatnich Fakturach "
+            f"({', '.join(signal.invoices)}), a harmonogram Prognoz przewiduje dalsze wpłaty. "
+            "Możecie poprosić Tauron o zwrot nadpłaty albo o obniżenie Prognoz."
+        )
+
+    @property
+    def lead_sentences(self) -> tuple[str, ...]:
+        """2–3 zdania o faktach na start, bez ocen: Energia pobrana a rok wcześniej, udział
+        Magazynu energii w poborze i Wygaśnięcie w roku; bez net-meteringu zamiast dwóch
+        ostatnich Koszt roku a rok wcześniej."""
+        current, earlier = self.current, self.year_earlier
+        mark = "≈ " if current.approximate else ""
+        earlier_mark = "≈ " if earlier is not None and earlier.approximate else ""
+        sentences = [
+            _change_sentence(
+                "Pobraliście z sieci",
+                current.imported_kwh,
+                earlier.imported_kwh if earlier is not None else None,
+                fmt.kwh,
+                mark,
+                earlier_mark,
+                len(current.months) == 12,
+            )
+        ]
+        discount = current.discount_kwh
+        if discount is None:
+            sentences.append(
+                _change_sentence(
+                    "Koszt roku:",
+                    current.period_cost,
+                    earlier.period_cost if earlier is not None else None,
+                    fmt.zl,
+                    mark,
+                    earlier_mark,
+                    len(current.months) == 12,
+                )
+            )
+            return tuple(sentences)
+        if current.imported_kwh:
+            share = _whole_percent(discount / current.imported_kwh * 100)
+            sentences.append(
+                f"Magazyn energii pokrył {share}% prądu pobranego z sieci "
+                f"({mark}{fmt.kwh(discount)})."
+            )
+        store = self.energy_store
+        if store is not None:
+            sentences.append(
+                f"Z Magazynu energii wygasło w roku {fmt.kwh(store.expired_kwh)}."
+                if store.expired_kwh
+                else "Z Magazynu energii nic w roku nie wygasło."
+            )
+        return tuple(sentences)
 
     @property
     def approximate_parts(self) -> tuple[InvoiceRef, ...]:
@@ -228,6 +355,38 @@ class YearSummary:
             sentences.append(estimated or "Wszystkie Faktury na odczycie rzeczywistym.")
             sentences.append(gaps_text or "Bez Luk.")
         return " ".join(sentences)
+
+
+def _whole_percent(value: Decimal) -> str:
+    return fmt.decimal_pl(value.quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def _change_sentence(
+    start: str,
+    current: Decimal,
+    earlier: Decimal | None,
+    show: Callable[[Decimal], str],
+    mark: str,
+    earlier_mark: str,
+    whole_year: bool,
+) -> str:
+    """„Pobraliście z sieci 1 080 kWh, o 10% (120 kWh) mniej niż rok wcześniej.” Różnica jest
+    przybliżona (≈), gdy którakolwiek z wartości jest."""
+    value = f"{start} {mark}{show(current)}"
+    if earlier is None:
+        return f"{value}; za rok wcześniej brak danych do porównania."
+    year_earlier = "rok wcześniej" + ("" if whole_year else " w tych samych miesiącach")
+    if earlier == 0:
+        return f"{value}, a {year_earlier} {earlier_mark}{show(earlier)}."
+    change = (current - earlier) / earlier * 100
+    if change.copy_abs() < 1:
+        return f"{value}, prawie tyle samo co {year_earlier} (różnica poniżej 1%)."
+    direction = "więcej" if change > 0 else "mniej"
+    difference = f"{mark or earlier_mark}{show((current - earlier).copy_abs())}"
+    return (
+        f"{value}, o {_whole_percent(change.copy_abs())}% ({difference}) {direction} niż "
+        f"{year_earlier}."
+    )
 
 
 def _total_days(days: list[Decimal | None]) -> Decimal | None:
@@ -396,6 +555,7 @@ def year_summary(
     sources = tuple(p for p in timeline.periods if p.period.overlaps(dates))
     source_numbers = {p.number for p in sources}
     store = EnergyStore.from_invoices(repository.list_invoices(ppe_number))
+    year_view = Filters(ppe_number=ppe_number, view_period=ViewPeriod.of_year(year))
     return YearSummary(
         year=year,
         current=current,
@@ -418,4 +578,6 @@ def year_summary(
             or (n.invoice_number is None and dates.start <= n.sale_date <= dates.end)
         ),
         energy_store=_store_year(repository, ppe_number, store, year),
+        balance=balance(repository, year_view),
+        overpayment=overpayment_signal(repository, year_view, today),
     )
