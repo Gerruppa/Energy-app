@@ -1,5 +1,6 @@
 """Przejścia przez adres strony: PPE (``?ppe=…``), Okres widoku (``&okres=…``), zakładka
-(``&zakladka=…``) i otwarta Faktura (``&faktura=…``), oraz otwarcie strony importu.
+(``&zakladka=…``), otwarta Faktura (``&faktura=…``) i Podsumowanie roku (``&podsumowanie=…``),
+oraz otwarcie strony importu.
 
 Wspólne dla zakładek i powłoki, więc każda zakładka może otworzyć widok Faktury albo stronę
 „Wgraj pliki” bez importowania innej zakładki ani powłoki.
@@ -15,6 +16,7 @@ METERING_POINT_QUERY_KEY = "ppe"
 VIEW_PERIOD_QUERY_KEY = "okres"
 INVOICE_QUERY_KEY = "faktura"
 TAB_QUERY_KEY = "zakladka"
+YEAR_SUMMARY_QUERY_KEY = "podsumowanie"
 IMPORTING = "importing"
 """Klucz ``st.session_state``: strona importu jest otwarta."""
 
@@ -56,10 +58,28 @@ def close_invoice(view_period: ViewPeriod | None = None) -> None:
         open_tab(None)
 
 
+def requested_year_summary() -> str | None:
+    """Rok Podsumowania roku z adresu strony, tak jak go wpisano (może być nieprawidłowy)."""
+    return st.query_params.get(YEAR_SUMMARY_QUERY_KEY) or None
+
+
+def open_year_summary(year: int) -> None:
+    st.query_params[YEAR_SUMMARY_QUERY_KEY] = str(year)
+
+
+def close_year_summary(view_period: ViewPeriod | None = None) -> None:
+    """Zamyka Podsumowanie roku; z ``view_period`` otwiera Przegląd w tym Okresie widoku."""
+    if YEAR_SUMMARY_QUERY_KEY in st.query_params:
+        del st.query_params[YEAR_SUMMARY_QUERY_KEY]
+    if view_period is not None:
+        st.query_params[VIEW_PERIOD_QUERY_KEY] = view_period.to_query()
+        open_tab(None)
+
+
 def forget_view(*, metering_point: bool = False) -> None:
-    """Usuwa z adresu Okres widoku, zakładkę i otwartą Fakturę (dotyczą jednego PPE), z
-    ``metering_point`` także sam PPE."""
-    keys = [VIEW_PERIOD_QUERY_KEY, TAB_QUERY_KEY, INVOICE_QUERY_KEY]
+    """Usuwa z adresu Okres widoku, zakładkę, otwartą Fakturę i Podsumowanie roku (dotyczą
+    jednego PPE), z ``metering_point`` także sam PPE."""
+    keys = [VIEW_PERIOD_QUERY_KEY, TAB_QUERY_KEY, INVOICE_QUERY_KEY, YEAR_SUMMARY_QUERY_KEY]
     if metering_point:
         keys.append(METERING_POINT_QUERY_KEY)
     for key in keys:

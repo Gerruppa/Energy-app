@@ -29,10 +29,18 @@ from pv_app.app.wizard_page import (
     render_naming_step,
     render_wizard,
 )
+from pv_app.domain.view_period import ViewPeriodKind
 from pv_app.features import available_features
 from pv_app.features.base import FeatureContext, invoice_extent, view_extent
 from pv_app.features.invoice_view.page import render_invoice_page
-from pv_app.features.navigation import METERING_POINT_QUERY_KEY, forget_view, requested_invoice
+from pv_app.features.navigation import (
+    METERING_POINT_QUERY_KEY,
+    forget_view,
+    open_year_summary,
+    requested_invoice,
+    requested_year_summary,
+)
+from pv_app.features.year_summary.page import render_year_summary_page
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.sqlite import SqliteRepository
 
@@ -216,10 +224,19 @@ try:
             render_data_page(context, archive)
         elif (invoice_number := requested_invoice()) is not None:
             render_invoice_page(context, archive, invoice_number)
+        elif (summary_year := requested_year_summary()) is not None:
+            render_year_summary_page(context, summary_year)
         else:
             st.title(f"{point.icon.emoji} {point.name}")
             st.caption(point.address)
             render_view_period_switcher(view_period, extent)
+            if view_period.kind is ViewPeriodKind.YEAR:
+                st.button(
+                    "Podsumowanie roku do druku",
+                    on_click=open_year_summary,
+                    args=(view_period.year,),
+                    help="Strona do wydruku na A4 (Ctrl+P) za ten rok.",
+                )
             render_feature_tabs(available_features(repository, point), context)
 finally:
     repository.close()

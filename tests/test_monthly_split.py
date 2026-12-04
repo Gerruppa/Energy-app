@@ -90,6 +90,8 @@ def test_monthly_invoice_is_one_share_with_invoice_values() -> None:
             imported_kwh=Decimal("150"),
             exported_kwh=Decimal("300"),
             stored_kwh=Decimal("240"),
+            # Faktura bez Pozycji energii czynnej: cały pobór pokrył Magazyn energii.
+            discount_kwh=Decimal("150"),
             variable_cost=Decimal("2"),
             fixed_cost=Decimal("30"),
             period_cost=Decimal("32.04"),
@@ -127,3 +129,12 @@ def test_cost_groups_split_like_their_components_and_add_up_to_invoice() -> None
         Decimal("10"),
         Decimal("10"),
     ]
+
+
+def test_discount_is_split_by_days_and_adds_up_to_the_invoice_discount() -> None:
+    # 20.10 – 9.11: 12 dni w październiku i 9 w listopadzie.
+    invoice = invoice_for(DateRange(date(2026, 10, 20), date(2026, 11, 9)), "100", "40")
+
+    shares = split_into_months(invoice, period_cost=Decimal("0"))
+
+    assert [s.discount_kwh for s in shares] == [Decimal("57.143"), Decimal("42.857")]

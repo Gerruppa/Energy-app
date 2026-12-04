@@ -354,6 +354,99 @@ def test_overview_opens_invoice_of_the_viewed_period_and_back_returns_to_tabs(
     assert [t.label for t in app.tabs] == ["Przegląd", "Magazyn energii", "Koszty i Faktury"]
 
 
+def _home_with_invoices_of_2026() -> None:
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    for number in range(1, 11):
+        start = date(2026, number, 1)
+        end = date(2026, number, monthrange(2026, number)[1])
+        repo.add_invoice(invoice_for(DateRange(start, end), "100", "50", variable_gross="40.00"))
+    repo.close()
+
+
+def test_year_summary_in_page_address_shows_summary_instead_of_tabs(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["podsumowanie"] = "2026"
+
+    app.run()
+
+    assert not app.exception
+    assert not app.tabs
+    assert app.title[0].value == "Podsumowanie roku 2026"
+    assert "**Dom**" in app.markdown[0].value
+    assert [m.label for m in app.metric] == [
+        "Pobrane z sieci",
+        "Oddane do sieci",
+        "Koszt roku",
+        "Cena średnia kWh",
+    ]
+    assert app.metric[0].value == "1 000 kWh"
+    captions = " ".join(c.value for c in app.caption)
+    assert "brak danych za rok wcześniej" in captions
+    assert "Dane z Faktur do 31.10.2026" in " ".join(m.value for m in app.markdown)
+
+
+def test_year_summary_without_net_metering_has_no_exported_energy_tile(app: AppTest) -> None:
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(replace(HOME, net_metering=False))
+    for number in range(1, 13):
+        start = date(2026, number, 1)
+        end = date(2026, number, monthrange(2026, number)[1])
+        repo.add_invoice(invoice_for(DateRange(start, end), "100", variable_gross="40.00"))
+    repo.close()
+    app.query_params["podsumowanie"] = "2026"
+
+    app.run()
+
+    assert not app.exception
+    assert [m.label for m in app.metric] == ["Pobrane z sieci", "Koszt roku", "Cena średnia kWh"]
+    assert "Magazynu energii" not in " ".join(c.value for c in app.caption)
+
+
+def test_year_summary_button_shows_for_year_view_period_and_opens_the_summary(
+    app: AppTest,
+) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["okres"] = "2026-10"
+    app.run()
+    assert "Podsumowanie roku do druku" not in [b.label for b in app.button]
+
+    app.query_params["okres"] = "2026"
+    app.run()
+    next(b for b in app.button if b.label == "Podsumowanie roku do druku").click().run()
+
+    assert app.query_params["podsumowanie"] == "2026"
+    assert app.title[0].value == "Podsumowanie roku 2026"
+
+
+def test_back_from_year_summary_opens_overview_of_that_year(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["okres"] = "2026-03"
+    app.query_params["zakladka"] = "koszty"
+    app.query_params["podsumowanie"] = "2026"
+    app.run()
+
+    next(b for b in app.button if b.label == "Wróć").click().run()
+
+    assert "podsumowanie" not in app.query_params
+    assert "zakladka" not in app.query_params
+    assert app.query_params["okres"] == "2026"
+    assert app.tabs[0].label == "Przegląd"
+
+
+def test_year_without_data_in_page_address_says_so_and_offers_way_back(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["podsumowanie"] = "2019"
+
+    app.run()
+
+    assert not app.exception
+    assert "2019" in app.warning[0].value
+    next(b for b in app.button if b.label == "Wróć").click().run()
+    assert "podsumowanie" not in app.query_params
+    assert app.tabs
+
+
 def test_correcting_invoice_page_shows_amount_after_correction(app: AppTest) -> None:
     invoice = import_document(
         RawDocument.from_json(FIXTURES / "old_layout_correcting_standard.json")

@@ -151,7 +151,7 @@ Otwarte pytania:
 
 ## F7. Zestawienie do druku
 
-**Status:** w trakcie. Zrobione: „Faktura po ludzku” (#7): widok Faktury drukuje się na 1 stronie A4 bez nawigacji, rozwinięta pełna lista Pozycji faktury na 2. stronie. Zostało: Podsumowanie roku (F7a, gotowe do `/to-spec`).
+**Status:** w trakcie. Zrobione: „Faktura po ludzku” (#7): widok Faktury drukuje się na 1 stronie A4 bez nawigacji, rozwinięta pełna lista Pozycji faktury na 2. stronie. W trakcie: Podsumowanie roku (F7a, spec #31).
 
 Wydruk dla jednego PPE do segregatora: A4, z przeglądarki (Ctrl+P → drukarka albo „Zapisz jako PDF”), osobny styl druku bez zakładek i przycisków, czytelny w czerni i bieli, prostym językiem.
 - **Faktura po ludzku** (MVP): jedna strona na Fakturę — okres, Podstawa rozliczenia, pobrane i oddane, ruch w Magazynie energii, Koszt okresu z opisem grup kosztów, Saldo po Fakturze, ten sam miesiąc rok wcześniej.
@@ -159,7 +159,7 @@ Wydruk dla jednego PPE do segregatora: A4, z przeglądarki (Ctrl+P → drukarka 
 
 ### F7a. Podsumowanie roku do druku
 
-**Status:** gotowe do `/to-spec` (ustalenia z użytkownikiem XII 2026).
+**Status:** w trakcie (spec #31, ustalenia z użytkownikiem XII 2026). Zrobione (#32): przycisk „Podsumowanie roku do druku” pod przełącznikiem przy Okresie widoku „Rok”, strona `&podsumowanie=RRRR` zamiast zakładek (rok bez danych albo nieprawidłowy: zdanie i „Wróć”; „Wróć” prowadzi do Przeglądu z tym rokiem), styl druku bez nawigacji, nagłówek z nazwą PPE, zdanie o brakach w danych (do kiedy są dane, które miesiące obejmują liczby, miesiące bez Faktury, odczyt szacunkowy 🟡, Luka) i kafelki z rokiem wcześniej za te same miesiące: pobrane z sieci z „w tym z Magazynu energii” (Opust z Rozkładu na miesiące), oddane, Koszt roku ze średnią na miesiąc, Cena średnia kWh; części Faktury za dłuższy okres oznaczone ≈ z przypisem. Zostało: wykresy, tabela miesięcy, lista źródeł i kontrola 2 stron (#33), Magazyn energii za rok (#34), Saldo, Grupy kosztów i zdania na start (#35).
 
 Cel: jeden wydruk na PPE i rok kalendarzowy, który prostym językiem odpowiada na pytania: ile prądu pobraliśmy i oddaliśmy, ile to kosztowało, co działo się z Magazynem energii i jak to wypada względem roku wcześniej. Trafia do segregatora obok „Faktur po ludzku” i jest czytelny w czerni i bieli.
 

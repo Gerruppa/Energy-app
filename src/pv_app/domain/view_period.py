@@ -76,6 +76,16 @@ class ViewPeriod:
         return ViewPeriod(ViewPeriodKind.WHOLE)
 
     @staticmethod
+    def of_year(year: int) -> "ViewPeriod":
+        """Rok kalendarzowy ``year``."""
+        return ViewPeriod(ViewPeriodKind.YEAR, year * 12)
+
+    @property
+    def year(self) -> int:
+        """Rok pierwszego miesiąca okresu; bez znaczenia dla całego okresu."""
+        return self.first_month // 12
+
+    @staticmethod
     def containing(kind: ViewPeriodKind, day: date) -> "ViewPeriod":
         """Okres danego rodzaju, w którym leży dzień."""
         if kind is ViewPeriodKind.WHOLE:

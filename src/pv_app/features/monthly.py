@@ -44,6 +44,8 @@ class PeriodTotals:
     """Przyrost Magazynu energii z Faktur (Energia oddana × Współczynnik opustu)."""
     period_cost: Decimal
     invoices: tuple[InvoiceRef, ...]
+    discount_kwh: Decimal | None = None
+    """Opust: część Energii pobranej pokryta z Magazynu energii; ``None`` bez Rozliczenia OZE."""
     cost_groups: Mapping[CostGroup, Decimal] = field(default_factory=dict)
     """Grupy kosztów z rozkładu na miesiące: pięć grup (i Pozycje nierozpoznane, gdy są)."""
 
@@ -62,6 +64,11 @@ class PeriodTotals:
         """Cena średnia kWh: Koszt okresu ÷ Energia pobrana; ``None`` przy zerowej Energii
         pobranej."""
         return self.period_cost / self.imported_kwh if self.imported_kwh else None
+
+    @property
+    def cost_per_month(self) -> Decimal:
+        """Średni Koszt okresu na miesiąc sum."""
+        return self.period_cost / len(self.months)
 
 
 @dataclass(frozen=True)
@@ -147,6 +154,7 @@ class History:
         shares = [s for s in self.shares if s.month in wanted]
         exported = [s.exported_kwh for s in shares if s.exported_kwh is not None]
         stored = [s.stored_kwh for s in shares if s.stored_kwh is not None]
+        discount = [s.discount_kwh for s in shares if s.discount_kwh is not None]
         dates = DateRange(first_day(wanted[0]), last_day(wanted[-1]))
         refs = []
         for number in dict.fromkeys(s.invoice_number for s in shares):
@@ -168,6 +176,7 @@ class History:
             stored_kwh=sum(stored, Decimal(0)) if stored else None,
             period_cost=sum((s.period_cost for s in shares), Decimal(0)),
             invoices=tuple(refs),
+            discount_kwh=sum(discount, Decimal(0)) if discount else None,
             cost_groups=_sum_groups(shares),
         )
 

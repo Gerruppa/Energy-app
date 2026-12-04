@@ -1,0 +1,1 @@
+"""Podsumowanie roku do druku."""
