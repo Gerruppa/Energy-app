@@ -115,8 +115,12 @@ Plik xlsx od Tauron Dystrybucji z Profilem godzinowym jednego PPE: dla każdej g
 _Avoid_: eksport, raport godzinowy
 
 **Eksport eLicznika**:
-Plik CSV pobrany z serwisu eLicznik Taurona. Godzinowy (najwyżej jeden miesiąc kalendarzowy) daje Profil godzinowy, dzienny daje Sumy dzienne; oba mają serie „pobór”, „oddanie”, „pobrana po zbilansowaniu” i „oddana po zbilansowaniu”. Plik nie podaje numeru PPE, więc punkt poboru wybiera się przy wgrywaniu.
+Plik CSV pobrany z serwisu eLicznik Taurona. Godzinowy (najwyżej jeden miesiąc kalendarzowy) daje Profil godzinowy, dzienny daje Sumy dzienne; oba mają serie „pobór”, „oddanie”, „pobrana po zbilansowaniu” i „oddana po zbilansowaniu”. Plik nie podaje numeru PPE, więc punkt poboru wybiera się przy wgrywaniu (z Folderu do importu trafia do jedynego PPE z danymi z eLicznika).
 _Avoid_: raport CSV
+
+**Folder do importu**:
+Folder `Do importu` w katalogu danych kopii aplikacji. Faktury, Raporty wartości godzinowych i Eksporty eLicznika zapisane do niego aplikacja importuje sama przy otwarciu strony, tak samo jak z „Wgraj pliki”; zaimportowany plik i duplikat znikają z folderu (kopia jest w archiwum), odrzucony trafia do podfolderu `Odrzucone` z powodem.
+_Avoid_: skrzynka, inbox, folder obserwowany
 
 **Zaległe dane z eLicznika**:
 PPE z danymi z eLicznika, którego ostatni dzień z Sumą dzienną (z Eksportu eLicznika albo z pełnej doby Profilu godzinowego) jest starszy niż 14 dni. Sygnał, żeby pobrać nowy Eksport eLicznika i wgrać go do aplikacji.

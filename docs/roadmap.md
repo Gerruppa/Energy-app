@@ -176,6 +176,25 @@ Kreator przy pierwszym uruchomieniu i dodawanie kolejnych PPE w ustawieniach. Do
 - Widok Faktury = strona „Faktura po ludzku” (F7); na wydruku pozycje zwinięte do 5 grup na 1 stronie A4, pełna lista Pozycji opcjonalnie na 2. stronie.
 - Miesiąc i Faktura połączone linkami: widok miesiąca → „Faktura za ten okres” (lub „część Faktury rocznej …”), widok Faktury → „pokaż ten okres w Przeglądzie”.
 
+## F10. Folder do importu
+
+**Status:** gotowe do implementacji
+
+Cel: pliki zapisane do jednego folderu (Faktury PDF, Raport wartości godzinowych xlsx, Eksport eLicznika CSV) importują się same, bez wchodzenia na stronę „Wgraj pliki”. Pobieranie plików z Taurona zostaje ręczne (ADR 0002); folder jest też miejscem, do którego później może zapisywać automat pobierający Faktury z e-maila.
+
+Dane wejściowe: te same pliki co na stronie „Wgraj pliki”; import przez istniejący seam `import_files` (`app/batch_import.py`), z tymi samymi duplikatami, kontrolą sum i archiwum.
+
+Ustalenia z użytkownikiem (XII 2026):
+- Folder do importu jest stały: `Do importu` w katalogu danych kopii (obok bazy i archiwum), osobny w każdej kopii; aplikacja tworzy go przy starcie, a pasek boczny ma skrót otwierający go w Eksploratorze. Bez wyboru innego folderu (np. Pobrane), żeby aplikacja nie ruszała cudzych plików.
+- Aplikacja sprawdza folder przy starcie i przy każdym przebiegu strony (sam odczyt listy plików, import tylko przy nowych), plus przycisk „Sprawdź folder”. Nic nie działa w tle.
+- Po próbie importu: zaimportowany plik i duplikat znikają z folderu (kopia jest w archiwum); odrzucony trafia do podfolderu `Odrzucone` z plikiem tekstowym z powodem, żeby nie był importowany w kółko.
+- Eksport eLicznika trafia do PPE, który jako jedyny ma dane z eLicznika (Profil godzinowy albo Sumy dzienne; dziś Dom). Gdy takiego PPE nie da się wskazać jednoznacznie, plik zostaje w folderze, a aplikacja prosi o wgranie go na stronie „Wgraj pliki”.
+- Faktura z nowego PPE zostaje w folderze; na górze strony zdanie o nowym punkcie poboru (adres z Faktury) z przyciskiem do kreatora, który importuje Faktury tego PPE z folderu.
+- Podsumowanie: krótki komunikat na górze strony po imporcie (zaimportowane, duplikaty, odrzucone z powodem) i lista ostatnich importów z folderu na stronie „Dane”.
+
+Otwarte pytania:
+- Plik jeszcze zapisywany (przeglądarka, synchronizacja) — pomijać pliki tymczasowe (`.crdownload`, `.tmp`, `.part`) i zmienione w ostatnich sekundach?
+
 ## Pomysły
 
 - Dane z falownika: Produkcja i autokonsumpcja w Domu.
