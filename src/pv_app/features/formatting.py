@@ -39,30 +39,30 @@ def source(value: Source) -> str:
     return f"Faktura {value.invoice_number}, str. {value.page}"
 
 
-_MONTHS_LOCATIVE = (
-    "styczniu",
-    "lutym",
-    "marcu",
-    "kwietniu",
-    "maju",
-    "czerwcu",
-    "lipcu",
-    "sierpniu",
-    "wrześniu",
-    "październiku",
-    "listopadzie",
-    "grudniu",
+_IN_MONTHS = (
+    "w styczniu",
+    "w lutym",
+    "w marcu",
+    "w kwietniu",
+    "w maju",
+    "w czerwcu",
+    "w lipcu",
+    "w sierpniu",
+    "we wrześniu",
+    "w październiku",
+    "w listopadzie",
+    "w grudniu",
 )
 
 
 def in_month(index: int) -> str:
     """„w październiku 2026” dla ``month_index``."""
-    return f"w {_MONTHS_LOCATIVE[index % 12]} {index // 12}"
+    return f"{in_month_name(index)} {index // 12}"
 
 
 def in_month_name(index: int) -> str:
     """„w październiku” dla ``month_index``, bez roku."""
-    return f"w {_MONTHS_LOCATIVE[index % 12]}"
+    return _IN_MONTHS[index % 12]
 
 
 def for_period(value: DateRange) -> str:
