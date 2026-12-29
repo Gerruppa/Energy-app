@@ -1,8 +1,6 @@
 """Reguły widoczności zakładek: kiedy zakładka pojawia się dla PPE.
 
-Wspólne dla ``is_available`` zakładek i ustawień PPE (podpowiedzi, czego brakuje). Zakładka Auto
-(F6) jeszcze nie istnieje, ale jej reguła już tak, żeby ustawienia PPE od początku decydowały
-o widoczności.
+Wspólne dla ``is_available`` zakładek i ustawień PPE (podpowiedzi, czego brakuje).
 """
 
 from pv_app.domain.metering_point import MeteringPoint

@@ -107,6 +107,19 @@ def test_settings_change_name_icon_and_car_charging_but_keep_the_address(app: Ap
     assert "Dom rodziców" in app.title[0].value
 
 
+def test_settings_say_how_to_get_the_car_tab_and_that_deleting_takes_charging_sessions(
+    app: AppTest,
+) -> None:
+    _save(HOME)
+    app.run()
+    _sidebar(app, "Ustawienia")
+
+    texts = [m.value for m in app.markdown]
+    assert "- Auto pojawi się po zaznaczeniu „Ładuję tu auto”." in texts
+    assert not any("w przygotowaniu" in t for t in texts)
+    assert any("Usuwa punkt poboru Dom" in t and "Ładowaniami" in t for t in texts)
+
+
 def test_settings_do_not_save_an_empty_name(app: AppTest) -> None:
     _save(HOME)
     app.run()

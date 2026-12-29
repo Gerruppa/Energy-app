@@ -394,6 +394,7 @@ def test_source_files_saved_before_they_knew_their_metering_point_get_it_on_migr
         old.execute("ALTER TABLE source_file DROP COLUMN ppe_number")
         old.execute("DROP TABLE daily_total")
         old.execute("DROP TABLE folder_import")
+        old.execute("DROP TABLE charging_session")
         old.execute("PRAGMA user_version = 5")
         for number, sha in ((invoice.number, "ab"), ("01.10.2025 – 31.10.2025", "cd")):
             old.execute(
@@ -598,6 +599,7 @@ def test_database_from_before_folder_imports_gets_them_and_keeps_its_documents(
     old = sqlite3.connect(path)
     with old:
         old.execute("DROP TABLE folder_import")
+        old.execute("DROP TABLE charging_session")
         old.execute("PRAGMA user_version = 7")
     old.close()
 

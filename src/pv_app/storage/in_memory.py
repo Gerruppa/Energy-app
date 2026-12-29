@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from datetime import date, datetime
 
+from pv_app.domain.charging import ChargingSession
 from pv_app.domain.daily_total import DailyTotal, combine_daily_totals
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
@@ -20,6 +21,7 @@ class InMemoryRepository:
         self._hourly_readings: dict[tuple[str, datetime, bool], HourlyReading] = {}
         self._daily_totals: dict[tuple[str, date], DailyTotal] = {}
         self._folder_imports: list[FolderImport] = []
+        self._charging_sessions: list[ChargingSession] = []
 
     def add_metering_point(self, metering_point: MeteringPoint) -> None:
         self._metering_points.append(metering_point)
@@ -44,6 +46,7 @@ class InMemoryRepository:
             k: t for k, t in self._daily_totals.items() if t.ppe_number != ppe_number
         }
         self._folder_imports = [e for e in self._folder_imports if e.ppe_number != ppe_number]
+        self._charging_sessions = [s for s in self._charging_sessions if s.ppe_number != ppe_number]
         deleted = [f for f in self._source_files.values() if f.ppe_number == ppe_number]
         for source_file in deleted:
             del self._source_files[source_file.sha256]
@@ -159,6 +162,23 @@ class InMemoryRepository:
         self._source_files = {}
         self._hourly_readings = {}
         self._daily_totals = {}
+
+    def add_charging_session(self, session: ChargingSession) -> None:
+        self._charging_sessions.append(session)
+
+    def update_charging_session(self, session: ChargingSession) -> None:
+        self._charging_sessions = [
+            session if s.id == session.id else s for s in self._charging_sessions
+        ]
+
+    def delete_charging_session(self, session_id: str) -> None:
+        self._charging_sessions = [s for s in self._charging_sessions if s.id != session_id]
+
+    def list_charging_sessions(self, ppe_number: str) -> list[ChargingSession]:
+        return sorted(
+            (s for s in self._charging_sessions if s.ppe_number == ppe_number),
+            key=lambda s: s.day,
+        )
 
     def add_folder_imports(self, entries: Iterable[FolderImport]) -> None:
         self._folder_imports = [*self._folder_imports, *entries][-FOLDER_IMPORT_LIMIT:]

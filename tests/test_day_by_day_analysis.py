@@ -7,12 +7,23 @@ from decimal import Decimal
 from factories import HOME, daily_totals, days, invoice_for, reading
 from pv_app.domain.hourly_profile import HourlyReading
 from pv_app.domain.invoice import DateRange
+from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.domain.view_period import ViewPeriod, ViewPeriodKind
 from pv_app.features.base import Filters, invoice_extent, view_extent
 from pv_app.features.day_by_day.analysis import day_by_day
 from pv_app.storage.in_memory import InMemoryRepository
 
 OCTOBER = ViewPeriod.containing(ViewPeriodKind.MONTH, date(2026, 10, 1))
+
+HOME_POINT = MeteringPoint(
+    ppe_number=HOME,
+    name="Dom",
+    slug="dom",
+    icon=SiteIcon.HOUSE,
+    charges_car=False,
+    address="UL. PRZYKŁADOWA 1, 00-001 TESTOWO",
+    net_metering=True,
+)
 
 
 def repository_with(readings: list[HourlyReading]) -> InMemoryRepository:
@@ -129,7 +140,7 @@ def test_view_period_switcher_reaches_the_last_day_of_the_hourly_profile() -> No
     repository = repository_with(days(date(2026, 9, 20), date(2026, 11, 10)))
     repository.add_invoice(invoice_for(DateRange(date(2026, 9, 1), date(2026, 10, 31)), "300"))
 
-    assert view_extent(repository, HOME) == DateRange(date(2026, 9, 1), date(2026, 11, 10))
+    assert view_extent(repository, HOME_POINT) == DateRange(date(2026, 9, 1), date(2026, 11, 10))
     # Widok na start dalej z Faktur: ostatni miesiąc objęty nimi w całości.
     assert ViewPeriod.default_for(invoice_extent(repository, HOME)).to_query() == "2026-10"
 
@@ -139,9 +150,9 @@ def test_view_extent_from_profile_alone_or_invoices_alone() -> None:
     invoices_only = InMemoryRepository()
     invoices_only.add_invoice(invoice_for(DateRange(date(2026, 9, 1), date(2026, 9, 30)), "100"))
 
-    assert view_extent(profile_only, HOME) == DateRange(date(2026, 10, 1), date(2026, 10, 2))
-    assert view_extent(invoices_only, HOME) == DateRange(date(2026, 9, 1), date(2026, 9, 30))
-    assert view_extent(InMemoryRepository(), HOME) is None
+    assert view_extent(profile_only, HOME_POINT) == DateRange(date(2026, 10, 1), date(2026, 10, 2))
+    assert view_extent(invoices_only, HOME_POINT) == DateRange(date(2026, 9, 1), date(2026, 9, 30))
+    assert view_extent(InMemoryRepository(), HOME_POINT) is None
 
 
 def test_view_extent_reaches_the_last_daily_total_after_the_hourly_profile() -> None:
@@ -150,8 +161,8 @@ def test_view_extent_reaches_the_last_daily_total_after_the_hourly_profile() -> 
     totals_only = InMemoryRepository()
     totals_only.add_daily_totals(daily_totals(date(2026, 11, 1), date(2026, 11, 20)))
 
-    assert view_extent(repository, HOME) == DateRange(date(2026, 10, 1), date(2026, 11, 20))
-    assert view_extent(totals_only, HOME) == DateRange(date(2026, 11, 1), date(2026, 11, 20))
+    assert view_extent(repository, HOME_POINT) == DateRange(date(2026, 10, 1), date(2026, 11, 20))
+    assert view_extent(totals_only, HOME_POINT) == DateRange(date(2026, 11, 1), date(2026, 11, 20))
 
 
 def test_surplus_hours_are_where_typical_day_exports_more_than_it_imports() -> None:

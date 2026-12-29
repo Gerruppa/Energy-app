@@ -22,7 +22,11 @@ Podpowiedzi wspólne dla kilku widoków (np. „Magazyn energii to nie bateria�
 
 ### Klikane wiersze (`features/clickable_rows.py`)
 
-Tabela, której wiersz coś otwiera, ma `selection_mode=ROW_CLICK`, a jej `on_select` bierze numer wiersza z `take_clicked_row(klucz)`: działa kliknięcie w dowolną komórkę, a zaznaczenie znika.
+Tabela, której wiersz coś otwiera, ma `selection_mode=ROW_CLICK`, a jej `on_select` bierze numer wiersza z `take_clicked_row(klucz)`: działa kliknięcie w dowolną komórkę, a po powrocie do tabeli zaznaczenia nie ma. Tabela, która po kliknięciu zostaje na ekranie (lista Ładowań), dostaje przy każdym kliknięciu nowy klucz, bo inaczej przeglądarka trzyma zaznaczenie.
+
+### Pytanie „na pewno?” (`features/confirmation.py`)
+
+`confirmed(klucz, pytanie, tak)` rysuje pytanie z przyciskami „tak” i „Anuluj” przed krokiem, którego nie da się cofnąć (usunięcie Faktury i Ładowania, przebudowa bazy); wywołujący pokazuje je, dopóki klucz jest w `st.session_state`.
 
 ## Zakładki
 
@@ -43,6 +47,10 @@ Magazyn energii (`features/energy_store/`, tylko PPE z net-meteringiem) pokazuje
 ### Dzień po dniu (`features/day_by_day/`)
 
 Dzień po dniu (`features/day_by_day/`, tylko PPE z danymi z eLicznika): `day_by_day(repository, filters)` (`None` bez Profilu godzinowego i Sum dziennych) daje dni Okresu widoku objęte danymi z eLicznika (`elicznik_extent` w `features/base.py`: Profil godzinowy i Sumy z dziennego eksportu razem), każdy z Sumą dzienną z `list_daily_totals` (dzień bez niej — bez danych albo z niepełną dobą, `hours_in_day` — oznaczony) i godzinami, jeśli Profil je ma (dzień z samą Sumą dzienną ich nie ma), Typową dobę (średnia każdej godziny doby z godzin obecnych w Profilu; pusta bez dni z godzinami) i ciągłe przedziały godzin nadwyżki paneli; ilości po Zbilansowaniu godzinowym. `chart.py` rysuje dni, godziny dnia i Typową dobę w Plotly z serii wybranych raz (`series`: bez net-meteringu tylko pobrane); kliknięty dzień trzyma `st.session_state`, a dzień bez godzin pokazuje Sumę dzienną z notką.
+
+### Auto (`features/car/`)
+
+Auto (`features/car/`, tylko PPE z „Ładuję tu auto”): rejestr Ładowań. `charging_log(repository, filters)` daje Ładowania Okresu widoku od najnowszego. `page.py` rysuje przycisk „Dodaj Ładowanie”, formularz i listę; otwarty formularz trzyma `st.session_state[FORM]` jako (numer PPE, identyfikator Ładowania albo `None` dla nowego), a kliknięty wiersz listy otwiera w nim swoje Ładowanie do poprawienia albo usunięcia. Reguły wpisu są w `domain/charging.py`. Po zapisie Ładowania spoza Okresu widoku komunikat ma przycisk do jego miesiąca. Kosztu ładowania zakładka jeszcze nie liczy.
 
 ## Strony bez zakładki
 

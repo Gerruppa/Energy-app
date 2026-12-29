@@ -10,10 +10,7 @@ import streamlit as st
 from pv_app.domain.invoice import DateRange
 from pv_app.domain.view_period import ViewPeriod, ViewPeriodKind
 from pv_app.features.navigation import VIEW_PERIOD_QUERY_KEY as QUERY_KEY
-
-
-def _set(period: ViewPeriod) -> None:
-    st.query_params[QUERY_KEY] = period.to_query()
+from pv_app.features.navigation import open_view_period
 
 
 def _change_kind(current: ViewPeriod, extent: DateRange, widget_key: str) -> None:
@@ -22,7 +19,7 @@ def _change_kind(current: ViewPeriod, extent: DateRange, widget_key: str) -> Non
         return
     dates = current.dates
     anchor = min(dates.end, extent.end) if dates is not None else extent.end
-    _set(ViewPeriod.containing(kind, anchor))
+    open_view_period(ViewPeriod.containing(kind, anchor))
 
 
 def current_view_period(extent: DateRange | None) -> ViewPeriod:
@@ -32,13 +29,13 @@ def current_view_period(extent: DateRange | None) -> ViewPeriod:
         return requested
     period = ViewPeriod.default_for(extent)
     if extent is not None:
-        _set(period)
+        open_view_period(period)
     return period
 
 
 def render_view_period_switcher(period: ViewPeriod, extent: DateRange | None) -> None:
     """Cały okres · Rok · Kwartał · Miesiąc i strzałki ◀ ▶ do sąsiednich okresów
-    z Fakturami albo Profilem godzinowym (``extent``: ``view_extent``)."""
+    z danymi (``extent``: ``view_extent``)."""
     if extent is None:
         return
     kind_column, previous_column, label_column, next_column = st.columns(
@@ -70,7 +67,7 @@ def render_view_period_switcher(period: ViewPeriod, extent: DateRange | None) ->
             key="view_period_previous",
             help=f"Poprzedni: {previous.label}",
             disabled=not _has_data(previous, extent),
-            on_click=_set,
+            on_click=open_view_period,
             args=(previous,),
         )
     with label_column:
@@ -81,7 +78,7 @@ def render_view_period_switcher(period: ViewPeriod, extent: DateRange | None) ->
             key="view_period_next",
             help=f"Następny: {following.label}",
             disabled=not _has_data(following, extent),
-            on_click=_set,
+            on_click=open_view_period,
             args=(following,),
         )
 

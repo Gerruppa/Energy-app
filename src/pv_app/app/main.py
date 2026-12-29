@@ -226,9 +226,9 @@ try:
             _close_pages()
             st.session_state[ADDING_METERING_POINT] = True
             st.rerun()
-        # Widok na start z Faktur; strzałki ◀ ▶ sięgają też do końca Profilu godzinowego.
+        # Widok na start z Faktur; strzałki ◀ ▶ sięgają też do danych z eLicznika i Ładowań.
         view_period = current_view_period(invoice_extent(repository, point.ppe_number))
-        extent = view_extent(repository, point.ppe_number)
+        extent = view_extent(repository, point)
         context = FeatureContext(
             repository=repository, metering_point=point, view_period=view_period, today=today()
         )

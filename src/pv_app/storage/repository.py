@@ -4,6 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
+from pv_app.domain.charging import ChargingSession
 from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
@@ -72,9 +73,9 @@ class Repository(Protocol):
 
     def delete_metering_point(self, ppe_number: str) -> list[SourceFile]:
         """Usuwa PPE z jego Fakturami, Notami obciążeniowymi, Profilem godzinowym, Sumami
-        dziennymi, wpisami wgranych plików i wpisami ``FolderImport`` z jego numerem; zwraca
-        usunięte wpisy wgranych plików w kolejności wgrania (kopie w archiwum usuwa
-        wywołujący)."""
+        dziennymi, Ładowaniami, wpisami wgranych plików i wpisami ``FolderImport`` z jego
+        numerem; zwraca usunięte wpisy wgranych plików w kolejności wgrania (kopie w archiwum
+        usuwa wywołujący)."""
         ...
 
     def add_invoice(self, invoice: Invoice, *, source_file: SourceFile | None = None) -> None:
@@ -162,8 +163,20 @@ class Repository(Protocol):
 
     def clear_documents(self) -> None:
         """Usuwa Faktury, Noty obciążeniowe, wpisy wgranych plików, Profil godzinowy i Sumy
-        dzienne przed przebudową bazy z archiwum; PPE, ich ustawienia i wpisy ``FolderImport``
-        zostają."""
+        dzienne przed przebudową bazy z archiwum; PPE, ich ustawienia, Ładowania i wpisy
+        ``FolderImport`` zostają."""
+        ...
+
+    def add_charging_session(self, session: ChargingSession) -> None: ...
+
+    def update_charging_session(self, session: ChargingSession) -> None:
+        """Zapisuje nową treść Ładowania o tym identyfikatorze."""
+        ...
+
+    def delete_charging_session(self, session_id: str) -> None: ...
+
+    def list_charging_sessions(self, ppe_number: str) -> list[ChargingSession]:
+        """Ładowania PPE od najstarszego dnia, w jednym dniu w kolejności dodania."""
         ...
 
     def add_folder_imports(self, entries: Iterable[FolderImport]) -> None:

@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from pv_app.domain.charging import ChargingSession, TimeAndPower
 from pv_app.domain.daily_total import DailyTotal, combine_daily_totals
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading, day_of_hour
@@ -103,11 +104,42 @@ _MIGRATIONS = (
         kind            TEXT
     );
     """,
+    # Czas i moc (``minutes``, ``power_kw``) są tylko przy Energii ładowania z szacunku.
+    """
+    CREATE TABLE charging_session (
+        id          TEXT PRIMARY KEY,
+        ppe_number  TEXT NOT NULL,
+        day         TEXT NOT NULL,
+        energy_kwh  TEXT NOT NULL,
+        minutes     INTEGER,
+        power_kw    TEXT,
+        odometer_km INTEGER,
+        note        TEXT NOT NULL,
+        changed_at  TEXT NOT NULL
+    );
+    CREATE INDEX charging_session_by_ppe ON charging_session (ppe_number, day);
+    """,
 )
 """Kolejne wersje schematu; ``PRAGMA user_version`` mówi, ile już wykonano."""
 
 
 _SOURCE_FILE_COLUMNS = "sha256, file_name, archive_name, invoice_number, ppe_number"
+
+
+def _charging_row(session: ChargingSession) -> tuple[str | int | None, ...]:
+    """Kolumny ``charging_session`` z identyfikatorem na końcu, wspólne dla dodania i zmiany."""
+    source = session.estimated_from
+    return (
+        session.ppe_number,
+        session.day.isoformat(),
+        str(session.energy_kwh),
+        None if source is None else source.minutes,
+        None if source is None else str(source.power_kw),
+        session.odometer_km,
+        session.note,
+        session.changed_at.isoformat(),
+        session.id,
+    )
 
 
 class SqliteRepository:
@@ -196,6 +228,7 @@ class SqliteRepository:
                 "daily_total",
                 "source_file",
                 "folder_import",
+                "charging_session",
             ):
                 self._connection.execute(f"DELETE FROM {table} WHERE ppe_number = ?", (ppe_number,))
         return [SourceFile(*r) for r in rows]
@@ -452,6 +485,47 @@ class SqliteRepository:
         with self._connection:
             for table in ("invoice", "debit_note", "source_file", "hourly_reading", "daily_total"):
                 self._connection.execute(f"DELETE FROM {table}")
+
+    def add_charging_session(self, session: ChargingSession) -> None:
+        with self._connection:
+            self._connection.execute(
+                "INSERT INTO charging_session (ppe_number, day, energy_kwh, minutes, power_kw,"
+                " odometer_km, note, changed_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                _charging_row(session),
+            )
+
+    def update_charging_session(self, session: ChargingSession) -> None:
+        with self._connection:
+            self._connection.execute(
+                "UPDATE charging_session SET ppe_number = ?, day = ?, energy_kwh = ?,"
+                " minutes = ?, power_kw = ?, odometer_km = ?, note = ?, changed_at = ?"
+                " WHERE id = ?",
+                _charging_row(session),
+            )
+
+    def delete_charging_session(self, session_id: str) -> None:
+        with self._connection:
+            self._connection.execute("DELETE FROM charging_session WHERE id = ?", (session_id,))
+
+    def list_charging_sessions(self, ppe_number: str) -> list[ChargingSession]:
+        rows = self._connection.execute(
+            "SELECT id, ppe_number, day, energy_kwh, minutes, power_kw, odometer_km, note,"
+            " changed_at FROM charging_session WHERE ppe_number = ? ORDER BY day, rowid",
+            (ppe_number,),
+        ).fetchall()
+        return [
+            ChargingSession(
+                id=r[0],
+                ppe_number=r[1],
+                day=date.fromisoformat(r[2]),
+                energy_kwh=Decimal(r[3]),
+                estimated_from=None if r[4] is None else TimeAndPower(r[4], Decimal(r[5])),
+                odometer_km=r[6],
+                note=r[7],
+                changed_at=datetime.fromisoformat(r[8]),
+            )
+            for r in rows
+        ]
 
     def add_folder_imports(self, entries: Iterable[FolderImport]) -> None:
         with self._connection:

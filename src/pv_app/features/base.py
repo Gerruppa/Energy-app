@@ -5,6 +5,7 @@ from typing import Protocol
 from pv_app.domain.invoice import DateRange
 from pv_app.domain.metering_point import MeteringPoint
 from pv_app.domain.view_period import ViewPeriod
+from pv_app.features.visibility import shows_car
 from pv_app.storage.repository import Repository
 
 
@@ -71,10 +72,25 @@ def elicznik_extent(repository: Repository, ppe_number: str) -> DateRange | None
     )
 
 
-def view_extent(repository: Repository, ppe_number: str) -> DateRange | None:
-    """Zakres Faktur i danych z eLicznika PPE razem; ``None`` bez obu.
+def charging_extent(repository: Repository, ppe_number: str) -> DateRange | None:
+    """Od pierwszego do ostatniego dnia z Ładowaniem w PPE; ``None`` bez Ładowań."""
+    sessions = repository.list_charging_sessions(ppe_number)
+    return DateRange(sessions[0].day, sessions[-1].day) if sessions else None
+
+
+def view_extent(repository: Repository, metering_point: MeteringPoint) -> DateRange | None:
+    """Zakres Faktur i danych z eLicznika PPE razem, a przy widocznej zakładce Auto także
+    Ładowań; ``None`` bez żadnych.
 
     Granice przełącznika Okresu widoku (strzałki ◀ ▶): dni po ostatniej Fakturze są dostępne,
-    gdy Profil godzinowy albo Sumy dzienne je obejmują. Widok na start dalej liczy się
+    gdy Profil godzinowy, Sumy dzienne albo Ładowania je obejmują. Widok na start dalej liczy się
     z ``invoice_extent``."""
-    return _span((invoice_extent(repository, ppe_number), elicznik_extent(repository, ppe_number)))
+    ppe_number = metering_point.ppe_number
+    charging = shows_car(repository, metering_point)
+    return _span(
+        (
+            invoice_extent(repository, ppe_number),
+            elicznik_extent(repository, ppe_number),
+            charging_extent(repository, ppe_number) if charging else None,
+        )
+    )

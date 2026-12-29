@@ -140,6 +140,9 @@ Zakładki pojawiają się zależnie od danych punktu poboru.
   - Typowa doba (tylko z dni z godzinami): średnia każdej godziny i godziny, w których panele dają nadwyżkę.
 
   Ilości są po Zbilansowaniu godzinowym, tak jak rozlicza je Tauron.
+- **Auto** (punkt z zaznaczonym „Ładuję tu auto”)
+  - **Dodaj Ładowanie**: data i kWh z licznika przy gniazdku albo czas i moc (wtedy wpis jest szacunkiem, oznaczonym ≈), a jeśli chcesz, także stan licznika auta i notatka;
+  - lista Ładowań w Okresie widoku; kliknij wiersz, żeby poprawić albo usunąć wpis.
 
 ### Widok Faktury („Faktura po ludzku”)
 
@@ -155,11 +158,11 @@ Narzędzia dla osoby, która wgrywa pliki:
 - **lista Faktur z usuwaniem** (po potwierdzeniu; usuwa też kopię z archiwum);
 - **Dane z eLicznika a Faktury:** porównanie kWh z eLicznika (pełne doby godzin albo Sumy dzienne z dziennego eksportu) i z Faktur dla każdego Okresu rozliczeniowego; różnica powyżej 2% jest oznaczona „do sprawdzenia”;
 - **ostatnie importy z folderu:** ostatnie 50 plików wziętych z Folderu do importu (wszystkich punktów poboru): kiedy, plik, wynik (zaimportowany, duplikat, odrzucony z powodem — odrzucony leży w podfolderze `Odrzucone`), punkt poboru i dokument; kliknięcie zaimportowanej Faktury ją otwiera. Lista zostaje po restarcie i po przebudowie bazy, a usunięcie punktu poboru usuwa jego wpisy;
-- **przebudowa bazy:** czyści dokumenty i importuje od nowa wszystkie pliki z archiwum (np. po aktualizacji aplikacji, która lepiej czyta Faktury).
+- **przebudowa bazy:** czyści dokumenty i importuje od nowa wszystkie pliki z archiwum (np. po aktualizacji aplikacji, która lepiej czyta Faktury). Ładowania zostają.
 
 ### Ustawienia (pasek boczny)
 
-Nazwa, ikona i ładowanie auta dla wybranego punktu poboru (adres strony się nie zmienia), lista widocznych zakładek z podpowiedzią, czego brakuje, oraz usunięcie punktu poboru razem z jego danymi i plikami w archiwum (po wpisaniu jego nazwy).
+Nazwa, ikona i ładowanie auta dla wybranego punktu poboru (adres strony się nie zmienia), lista widocznych zakładek z podpowiedzią, czego brakuje, oraz usunięcie punktu poboru razem z jego danymi, Ładowaniami i plikami w archiwum (po wpisaniu jego nazwy).
 
 ### Skąd są liczby
 
@@ -168,14 +171,14 @@ Faktura jest źródłem prawdy dla kwot, a eLicznik dla profilu godzinowego. Ka�
 ## Dane i prywatność
 
 - Baza (`data/pv_app.sqlite3`), archiwum plików (`data/archive/`) i Folder do importu (`data/Do importu/`) leżą w folderze `data/` obok aplikacji. Folder jest poza gitem i nigdzie nie jest wysyłany.
-- **Kopia zapasowa:** skopiuj folder `data/`. Gdyby baza się zepsuła, strona „Dane” → przebudowa odtworzy ją z archiwum.
+- **Kopia zapasowa:** skopiuj folder `data/`. Gdyby baza się zepsuła, strona „Dane” → przebudowa odtworzy ją z archiwum. Nie dotyczy to Ładowań: są tylko w bazie, więc chroni je tylko kopia folderu `data/`.
 - Aplikacja nie ma logowania. Działa pod adresem `localhost`, więc jest dostępna tylko na tym komputerze.
 
 ## Ograniczenia
 
 - Tylko Faktury Tauron (sprzedaż i dystrybucja na jednej Fakturze). Pierwotna Nota obciążeniowa (bez słowa KOREKTA) i Faktura korygująca w nowym układzie nie są jeszcze rozpoznawane, bo brakuje przykładów.
 - Brak danych z falownika, więc aplikacja nie zna produkcji paneli ani autokonsumpcji; pokazuje tylko energię oddaną do sieci i pobraną z sieci.
-- W planach (zob. [docs/roadmap.md](docs/roadmap.md)): rejestr Ładowań auta i ich koszt, Cena krańcowa kWh, Podsumowanie roku do druku, analizy profilu zużycia (dzień tygodnia, sezonowość).
+- W planach (zob. [docs/roadmap.md](docs/roadmap.md)): koszt Ładowań auta, Cena krańcowa kWh, analizy profilu zużycia (dzień tygodnia, sezonowość).
 
 ## Dla programistów
 
@@ -183,5 +186,5 @@ Faktura jest źródłem prawdy dla kwot, a eLicznik dla profilu godzinowego. Ka�
 - Architektura i moduły: [docs/architecture.md](docs/architecture.md); decyzje: [docs/adr/](docs/adr/); budowa Faktur Tauron i pułapki parsowania: [docs/invoice-structure.md](docs/invoice-structure.md); zasady kodu: [CODING_STANDARDS.md](CODING_STANDARDS.md).
 - Testy: `uv run pytest`; typy i styl: `uv run mypy`, `uv run ruff check .`.
 - Kopia aplikacji do przeniesienia na inny komputer (bez testów, dokumentacji i danych): `uv run python scripts/build_app.py` tworzy folder `Builded app/` (przebudowa zostawia jego `data/` i `.venv/`); wystarczy go skopiować bez `.venv` i uruchomić w nim `Start.bat`.
-- Dane do oglądania bez ruszania `data/`: `uv run python scripts/seed_demo.py demo-data` (Faktury z fixture'ów i wymyślone eksporty z eLicznika: 4 tygodnie godzin, potem 4 tygodnie Sum dziennych), potem `uv run python -m pv_app --data-dir demo-data --port 8502`.
+- Dane do oglądania bez ruszania `data/`: `uv run python scripts/seed_demo.py demo-data` (Faktury z fixture'ów i wymyślone eksporty z eLicznika: 4 tygodnie godzin, potem 4 tygodnie Sum dziennych; do tego wymyślone Ładowania), potem `uv run python -m pv_app --data-dir demo-data --port 8502`.
 - Repozytorium jest publiczne: testy używają wyłącznie syntetycznych fixture'ów, a hook `.githooks/pre-commit` (`git config core.hooksPath .githooks`) blokuje commit z danymi osobowymi.

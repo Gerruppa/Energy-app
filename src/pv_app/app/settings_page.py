@@ -65,8 +65,8 @@ def _render_form(repository: Repository, point: MeteringPoint) -> None:
         charges_car = st.checkbox(
             "Ładuję tu auto",
             value=point.charges_car,
-            help="Zakładka Auto z kosztem Ładowań jest w przygotowaniu. Gdy będzie gotowa, pojawi "
-            "się w punktach poboru z tym zaznaczeniem.",
+            help="Pokazuje zakładkę Auto, na której zapisujesz Ładowania. Po odznaczeniu zakładka "
+            "znika, a zapisane Ładowania zostają.",
             key=_key("charges_car", point),
         )
         submitted = st.form_submit_button("Zapisz", type="primary")
@@ -108,12 +108,8 @@ def _render_tabs(repository: Repository, point: MeteringPoint) -> None:
             "Dzień po dniu pojawi się po wgraniu danych z eLicznika (eksport CSV godzinowy "
             "albo dzienny, albo Raport wartości godzinowych xlsx) na stronie „Wgraj pliki”."
         )
-    if shows_car(repository, point):
-        notes.append("Auto (w przygotowaniu): pojawi się, gdy będzie gotowa.")
-    else:
-        notes.append(
-            "Auto (w przygotowaniu): gdy będzie gotowa, pojawi się po zaznaczeniu „Ładuję tu auto”."
-        )
+    if not shows_car(repository, point):
+        notes.append("Auto pojawi się po zaznaczeniu „Ładuję tu auto”.")
     for note in notes:
         st.markdown(f"- {note}")
 
@@ -122,9 +118,9 @@ def _render_delete(repository: Repository, archive: FileArchive, point: Metering
     with st.expander("Usuń punkt poboru"):
         st.write(
             f"Usuwa punkt poboru {point.name} z tej kopii aplikacji razem z jego Fakturami, "
-            "Notami obciążeniowymi, danymi z eLicznika i plikami w archiwum. Tego nie da się "
-            "cofnąć; żeby go przywrócić, trzeba dodać punkt poboru i wgrać pliki ponownie. Inne "
-            "punkty poboru zostają."
+            "Notami obciążeniowymi, danymi z eLicznika, Ładowaniami i plikami w archiwum. Tego "
+            "nie da się cofnąć; żeby go przywrócić, trzeba dodać punkt poboru i wgrać pliki "
+            "ponownie, a Ładowania wpisać od nowa. Inne punkty poboru zostają."
         )
         confirmation_key = _key("delete_name", point)
         typed = st.text_input(f"Wpisz nazwę „{point.name}”, żeby potwierdzić", key=confirmation_key)

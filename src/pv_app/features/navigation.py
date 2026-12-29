@@ -26,6 +26,10 @@ DATA_PAGE = "data_page"
 więc „Wróć” wraca do „Danych”."""
 
 
+def open_view_period(period: ViewPeriod) -> None:
+    st.query_params[VIEW_PERIOD_QUERY_KEY] = period.to_query()
+
+
 def requested_tab() -> str | None:
     """Identyfikator zakładki z adresu strony (``Feature.id``); bez niego Przegląd."""
     return st.query_params.get(TAB_QUERY_KEY) or None
@@ -61,7 +65,7 @@ def close_invoice(view_period: ViewPeriod | None = None) -> None:
     if view_period is not None:
         st.session_state.pop(DATA_PAGE, None)
         close_year_summary()
-        st.query_params[VIEW_PERIOD_QUERY_KEY] = view_period.to_query()
+        open_view_period(view_period)
         open_tab(None)
 
 
@@ -79,7 +83,7 @@ def close_year_summary(view_period: ViewPeriod | None = None) -> None:
     if YEAR_SUMMARY_QUERY_KEY in st.query_params:
         del st.query_params[YEAR_SUMMARY_QUERY_KEY]
     if view_period is not None:
-        st.query_params[VIEW_PERIOD_QUERY_KEY] = view_period.to_query()
+        open_view_period(view_period)
         open_tab(None)
 
 

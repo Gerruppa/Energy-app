@@ -136,7 +136,7 @@ Rozkład Energii pobranej i oddanej w ciągu doby i tygodnia, sezonowość, godz
 
 ## F6. Ładowanie auta
 
-**Status:** gotowe do implementacji (spec #38, ustalenia z użytkownikiem XII 2026; auto od początku 2027)
+**Status:** w trakcie (spec #38, ustalenia z użytkownikiem XII 2026; auto od początku 2027). Zrobione (#40): zakładka „Auto” z rejestrem Ładowań — dodanie z kWh albo z czasu i mocy (≈ szacunek), lista w Okresie widoku, poprawianie i usuwanie, ostrzeżenie o mniejszym stanie licznika auta. Zostały: Cena krańcowa kWh, Koszt ładowania i kafelki, wykres auto / Reszta domu, CSV.
 
 Rejestr Ładowań wprowadzanych ręcznie i zakładka „Auto”: Koszt ładowania, udział w Energii pobranej, koszt prądu na 100 km, zużycie auta obok Reszty domu i roku wcześniej.
 

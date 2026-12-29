@@ -18,3 +18,7 @@ def zl(value: Decimal) -> str:
 
 def kwh(value: Decimal, decimals: int = 0) -> str:
     return f"{_grouped(value, decimals)} kWh"
+
+
+def km(value: int) -> str:
+    return f"{_grouped(Decimal(value), 0)} km"

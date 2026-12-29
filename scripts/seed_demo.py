@@ -11,12 +11,14 @@ w kreatorze. Pliki, które nie przeszły importu, są wypisane z przyczyną.
 Na koniec PPE z net-meteringiem i najnowszą Fakturą dostaje syntetyczne Eksporty eLicznika
 (wymyślone liczby z prostego modelu doby): bez danych z eLicznika — godzinowy za ostatnie
 4 tygodnie Faktur, a po końcu danych z eLicznika — dzienny za kolejne 4 tygodnie (najdalej do
-wczoraj). Dzień po dniu pokazuje więc dni z godzinami i dni z samą Sumą dzienną.
+wczoraj). Dzień po dniu pokazuje więc dni z godzinami i dni z samą Sumą dzienną. Ten sam PPE
+dostaje wymyślone Ładowania (co 4 dni przez 8 tygodni Faktur i 3 tygodnie po nich, najdalej do
+dziś), jeśli nie ma jeszcze żadnych.
 """
 
 import argparse
 import math
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -28,6 +30,7 @@ from pv_app.app.batch_import import (
     import_files,
     read_file,
 )
+from pv_app.domain.charging import ChargingSession, TimeAndPower
 from pv_app.domain.hourly_profile import hours_in_day
 from pv_app.domain.invoice import DateRange, SettlementType
 from pv_app.domain.metering_point import SiteIcon
@@ -97,21 +100,58 @@ def demo_daily_export(days: DateRange) -> UploadedFile:
     return UploadedFile(f"Demo_dzienny_{days.start}_{days.end}.csv", "\n".join(rows).encode())
 
 
-def _elicznik_demo(repository: SqliteRepository, archive: FileArchive, today: date) -> None:
-    """Syntetyczne Eksporty eLicznika dla PPE z net-meteringiem z najnowszą Fakturą."""
+def _demo_point(repository: SqliteRepository) -> tuple[str, date] | None:
+    """PPE z net-meteringiem z najnowszą Fakturą i koniec jej Okresu rozliczeniowego."""
     ends = {
         point.ppe_number: max(i.header.billing_period.end for i in invoices)
         for point in repository.list_metering_points()
         if point.net_metering and (invoices := repository.list_invoices(point.ppe_number))
     }
-    if not ends:
+    return max(ends.items(), key=lambda item: item[1]) if ends else None
+
+
+def demo_charging_sessions(ppe_number: str, days: DateRange) -> list[ChargingSession]:
+    """Wymyślone Ładowania co 4 dni: co trzecie z czasu i mocy, reszta z licznika przy gniazdku,
+    co drugie ze stanem licznika auta."""
+    sessions = []
+    for index, day in enumerate(list(days.each_day())[::4]):
+        source = TimeAndPower(150 + index * 37 % 180, Decimal("2.3")) if index % 3 == 2 else None
+        sessions.append(
+            ChargingSession(
+                id=f"demo-{day}",
+                ppe_number=ppe_number,
+                day=day,
+                energy_kwh=source.energy_kwh if source else Decimal(60 + index * 29 % 50) / 10,
+                changed_at=datetime.combine(day, time(20), tzinfo=UTC),
+                estimated_from=source,
+                odometer_km=1500 + index * 85 if index % 2 == 0 else None,
+                note="po dłuższej trasie" if index % 5 == 1 else "",
+            )
+        )
+    return sessions
+
+
+def _charging_demo(repository: SqliteRepository, today: date) -> None:
+    chosen = _demo_point(repository)
+    if chosen is None or repository.list_charging_sessions(chosen[0]):
         return
-    ppe_number = max(ends, key=lambda number: ends[number])
+    ppe_number, last = chosen
+    days = DateRange(last - timedelta(weeks=8), min(last + timedelta(weeks=3), today))
+    for session in demo_charging_sessions(ppe_number, days):
+        repository.add_charging_session(session)
+
+
+def _elicznik_demo(repository: SqliteRepository, archive: FileArchive, today: date) -> None:
+    """Syntetyczne Eksporty eLicznika dla PPE z ``_demo_point``."""
+    chosen_point = _demo_point(repository)
+    if chosen_point is None:
+        return
+    ppe_number, invoices_end = chosen_point
     files = []
     extent = elicznik_extent(repository, ppe_number)
     if extent is None:
-        last = ends[ppe_number]
-        extent = DateRange(last - timedelta(weeks=ELICZNIK_WEEKS) + timedelta(days=1), last)
+        start = invoices_end - timedelta(weeks=ELICZNIK_WEEKS) + timedelta(days=1)
+        extent = DateRange(start, invoices_end)
         files.append(demo_hourly_export(extent))
     first = extent.end + timedelta(days=1)
     last = min(extent.end + timedelta(weeks=ELICZNIK_WEEKS), today - timedelta(days=1))
@@ -166,16 +206,18 @@ def main() -> None:
         retry = [f for f in files if f.name in rejected and f.name.endswith(".xlsx")]
         _report(import_files(repository, archive, retry, read=read))
         _elicznik_demo(repository, archive, date.today())
+        _charging_demo(repository, date.today())
         for point in repository.list_metering_points():
             invoices = len(repository.list_invoices(point.ppe_number))
             notes = len(repository.list_debit_notes(point.ppe_number))
             hours = len(repository.list_hourly_readings(point.ppe_number))
             extent = elicznik_extent(repository, point.ppe_number)
             daily = len(repository.list_daily_totals(point.ppe_number, extent)) if extent else 0
+            charging = len(repository.list_charging_sessions(point.ppe_number))
             print(
                 f"{point.name} (?ppe={point.slug}): {invoices} Faktur, "
                 f"{notes} Not obciążeniowych, {hours} godzin Profilu godzinowego, "
-                f"{daily} dni z Sumą dzienną"
+                f"{daily} dni z Sumą dzienną, {charging} Ładowań"
             )
     finally:
         repository.close()

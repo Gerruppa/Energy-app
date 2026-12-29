@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from pv_app.domain.formatting import decimal_pl, kwh, zl
+from pv_app.domain.formatting import decimal_pl, km, kwh, zl
 from pv_app.domain.invoice import DateRange, SettlementBasis, Source
 from pv_app.domain.view_period import calendar_month, month_label
 
@@ -11,10 +11,12 @@ __all__ = [
     "day",
     "days",
     "decimal_pl",
+    "duration",
     "during",
     "for_period",
     "in_month",
     "in_month_name",
+    "km",
     "kwh",
     "period",
     "source",
@@ -35,6 +37,12 @@ def day(value: date) -> str:
 def days(count: int) -> str:
     """„1 dzień”, „5 dni”."""
     return "1 dzień" if count == 1 else f"{count} dni"
+
+
+def duration(minutes: int) -> str:
+    """„4 h 30 min”, „5 h”, „20 min”."""
+    hours, rest = divmod(minutes, 60)
+    return " ".join([f"{hours} h"] * bool(hours) + [f"{rest} min"] * bool(rest or not hours))
 
 
 def period(value: DateRange) -> str:

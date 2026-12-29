@@ -21,6 +21,7 @@ from pv_app.domain.view_period import month_index, month_label
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
 from pv_app.features.clickable_rows import ROW_CLICK, take_clicked_row
+from pv_app.features.confirmation import confirmed
 from pv_app.features.elicznik_comparison.analysis import (
     THRESHOLD_PERCENT,
     ElicznikComparison,
@@ -207,7 +208,7 @@ def _render_invoices(
         pending = st.session_state.get(_PENDING_DELETE)
         if pending is not None:
             chosen = next(p for p in periods if p.number == pending)
-            if _confirmed(_PENDING_DELETE, _delete_question(chosen), "Tak, usuń"):
+            if confirmed(_PENDING_DELETE, _delete_question(chosen), "Tak, usuń"):
                 delete_invoice(context.repository, archive, pending)
                 st.session_state[_DELETED] = pending
                 st.rerun()
@@ -223,20 +224,6 @@ def _delete_question(period: TimelinePeriod) -> str:
     if period.superseded_by:
         question += f" Koryguje ją Faktura {period.superseded_by}, która zostaje w aplikacji."
     return question
-
-
-def _confirmed(key: str, question: str, yes: str) -> bool:
-    """Pytanie z przyciskami „tak” i „Anuluj” pod kluczem ``key`` w ``st.session_state``;
-    ``True`` po potwierdzeniu (klucz jest już usunięty)."""
-    st.warning(question)
-    confirm, cancel = st.columns(2)
-    if confirm.button(yes, type="primary", key=f"{key}_yes"):
-        st.session_state.pop(key, None)
-        return True
-    if cancel.button("Anuluj", key=f"{key}_cancel"):
-        st.session_state.pop(key, None)
-        st.rerun()
-    return False
 
 
 def _kwh(value: Decimal) -> str:
@@ -412,13 +399,13 @@ def _render_rebuild(context: FeatureContext, archive: FileArchive) -> None:
     st.write(
         "Odczytuje od nowa wszystkie pliki z archiwum (Faktury, Noty obciążeniowe, Raporty "
         "wartości godzinowych, Eksporty eLicznika) wszystkich punktów poboru, np. po "
-        "poprawce odczytu Faktur. Punkty poboru i ich ustawienia zostają. Plik, którego nie uda "
-        "się odczytać, zostaje w archiwum i wraca przy kolejnej przebudowie; tylko Eksport "
-        "eLicznika trzeba wtedy wgrać ponownie, bo sam nie podaje punktu poboru."
+        "poprawce odczytu Faktur. Punkty poboru, ich ustawienia i Ładowania zostają. Plik, "
+        "którego nie uda się odczytać, zostaje w archiwum i wraca przy kolejnej przebudowie; "
+        "tylko Eksport eLicznika trzeba wtedy wgrać ponownie, bo sam nie podaje punktu poboru."
     )
     if st.button("Przebuduj bazę z archiwum…"):
         st.session_state[_CONFIRM_REBUILD] = True
-    if st.session_state.get(_CONFIRM_REBUILD) and _confirmed(
+    if st.session_state.get(_CONFIRM_REBUILD) and confirmed(
         _CONFIRM_REBUILD,
         "Przebudować bazę? To może potrwać kilkadziesiąt sekund. Dokumenty z plików, których "
         "nie uda się odczytać, znikną z aplikacji do kolejnej udanej przebudowy.",

@@ -2,6 +2,7 @@
 
 from pv_app.domain.metering_point import MeteringPoint
 from pv_app.features.base import Feature
+from pv_app.features.car.page import CarFeature
 from pv_app.features.costs.page import CostsFeature
 from pv_app.features.day_by_day.page import DayByDayFeature
 from pv_app.features.energy_store.page import EnergyStoreFeature
@@ -13,6 +14,7 @@ FEATURES: tuple[Feature, ...] = (
     EnergyStoreFeature(),
     CostsFeature(),
     DayByDayFeature(),
+    CarFeature(),
 )
 
 

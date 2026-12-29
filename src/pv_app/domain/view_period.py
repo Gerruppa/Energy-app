@@ -143,6 +143,10 @@ class ViewPeriod:
             return None
         return DateRange(first_day(self.first_month), last_day(self.first_month + self.months - 1))
 
+    def includes(self, day: date) -> bool:
+        dates = self.dates
+        return dates is None or dates.start <= day <= dates.end
+
     @property
     def label(self) -> str:
         year, month = divmod(self.first_month, 12)

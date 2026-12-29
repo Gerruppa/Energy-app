@@ -28,9 +28,9 @@ def delete_invoice(repository: Repository, archive: FileArchive, number: str) ->
 
 
 def delete_metering_point(repository: Repository, archive: FileArchive, ppe_number: str) -> None:
-    """Usuwa PPE z tej kopii aplikacji: z bazy razem z jego Fakturami, Notami obciążeniowymi
-    i Profilem godzinowym oraz kopie jego plików z archiwum, żeby przebudowa ich nie
-    przywróciła. Inne PPE zostają."""
+    """Usuwa PPE z tej kopii aplikacji: z bazy razem z jego Fakturami, Notami obciążeniowymi,
+    danymi z eLicznika i Ładowaniami oraz kopie jego plików z archiwum, żeby przebudowa ich
+    nie przywróciła. Inne PPE zostają."""
     for source_file in repository.delete_metering_point(ppe_number):
         archive.remove(source_file.archive_name)
 
@@ -39,7 +39,7 @@ def rebuild(
     repository: Repository, archive: FileArchive, *, read: Reader = read_file
 ) -> ImportSummary:
     """Czyta od nowa wszystkie pliki z archiwum i zapisuje je zamiast dotychczasowych
-    dokumentów; PPE i ich ustawienia zostają. Podsumowanie jak przy imporcie.
+    dokumentów; PPE, ich ustawienia i Ładowania zostają. Podsumowanie jak przy imporcie.
 
     Najpierw pliki znane bazie, w kolejności ich wgrania (nowszy Raport wartości godzinowych
     dalej nadpisuje starszy), potem kopie, których baza nie zna (np. odrzucone przy poprzedniej
