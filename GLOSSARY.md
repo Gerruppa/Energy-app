@@ -182,7 +182,7 @@ Cena netto jednej jednostki Pozycji faktury (zł za kWh albo zł za miesiąc), t
 Podatek od energii zawarty w cenach Pozycji faktury; Faktura podaje go tylko informacyjnie, więc nie dolicza się go do Kosztu okresu.
 
 **Cena krańcowa kWh**:
-Koszt brutto jednej dodatkowej kWh Energii pobranej w danym PPE i Okresie rozliczeniowym: suma Składników zmiennych na kWh, bez Składników stałych.
+Koszt brutto jednej dodatkowej kWh Energii pobranej w danym PPE i Okresie rozliczeniowym: suma Składników zmiennych na kWh, bez Składników stałych. W PPE z net-meteringiem są dwie: dla kWh pokrytej z Magazynu energii (tylko składniki liczone od całej Energii pobranej) i dla kWh po pełnej cenie.
 _Avoid_: cena prądu (bez doprecyzowania)
 
 ## Auto
@@ -192,12 +192,15 @@ Jedna sesja ładowania auta plug-in z gniazdka w PPE, z datą i Energią ładowa
 _Avoid_: tankowanie
 
 **Energia ładowania**:
-kWh pobrane z sieci PPE podczas Ładowania (po stronie gniazdka, przed stratami ładowania).
+kWh z gniazdka w PPE podczas Ładowania, przed stratami ładowania: z licznika przy gniazdku albo z czasu i mocy (wtedy szacunek). Obejmuje też prąd wprost z paneli, więc może być większa niż Energia pobrana w tym czasie.
 _Avoid_: kWh w baterii
 
 **Koszt ładowania**:
-Energia ładowania razy Cena krańcowa kWh w PPE i Okresie rozliczeniowym, w którym odbyło się Ładowanie.
+Energia ładowania razy Cena krańcowa kWh w PPE i Okresie rozliczeniowym, w którym odbyło się Ładowanie. kWh po pełnej cenie z Faktury przypadają najpierw autu, bo bez niego byłoby ich mniej; resztę Ładowań pokrył Magazyn energii. Bez Faktury za ten okres to szacunek z ostatniej Faktury.
+
+**Reszta domu**:
+Energia pobrana w PPE minus Energia ładowania w tym samym okresie, najmniej zero.
 
 **Linia bazowa**:
-Energia pobrana w PPE w okresie przed pierwszym Ładowaniem, służąca do porównania zmian w zużyciu po rozpoczęciu ładowania.
+Energia pobrana w PPE w tym samym okresie rok wcześniej, sprzed pierwszego Ładowania; z nią porównuje się auto i Resztę domu.
 _Avoid_: baseline

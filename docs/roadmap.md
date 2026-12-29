@@ -136,18 +136,22 @@ Rozkład Energii pobranej i oddanej w ciągu doby i tygodnia, sezonowość, godz
 
 ## F6. Ładowanie auta
 
-**Status:** do doprecyzowania (auto od początku 2027)
+**Status:** gotowe do implementacji (spec #38, ustalenia z użytkownikiem XII 2026; auto od początku 2027)
 
-Rejestr Ładowań wprowadzanych ręcznie. Wyniki: Koszt ładowania na sesję i miesiąc, koszt na 100 km, udział ładowania w Energii pobranej, zmiana względem Linii bazowej, wpływ na Magazyn energii.
+Rejestr Ładowań wprowadzanych ręcznie i zakładka „Auto”: Koszt ładowania, udział w Energii pobranej, koszt prądu na 100 km, zużycie auta obok Reszty domu i roku wcześniej.
 
 Obserwacja z faktur: w PPE Dom, dopóki Magazyn energii pokrywa pobór, Cena krańcowa kWh to tylko opłata OZE i kogeneracyjna (≈ 0,013 zł brutto/kWh w 2026), a w Mieszkaniu ok. 1 zł/kWh. Koszt ładowania zależy więc głównie od tego, czy Magazyn energii wystarczy.
 
-Otwarte pytania:
-- Skąd będzie wiadomo, ile kWh trwało Ładowanie: licznik ładowarki lub gniazdka, aplikacja auta, czy tylko czas ładowania × moc?
-- W którym PPE auto będzie ładowane: tylko Dom, czy oba?
-- Czy notować przebieg, żeby liczyć koszt na 100 km?
-- Czy uwzględniać ładowania publiczne (inna cena, poza Fakturami)?
-- Gdy Ładowanie zjada Magazyn energii: liczyć je po Cenie krańcowej kWh, czy jako „darmowe” kWh z fotowoltaiki?
+Ustalenia:
+- kWh z licznika przy gniazdku albo ładowarce; bez odczytu czas × moc, oznaczone jako szacunek. Liczą się wszystkie kWh z gniazdka, także prąd wprost z paneli, więc przy ładowaniu w słońcu koszt to górna granica.
+- Rejestr działa w każdym PPE z zaznaczonym „Ładuję tu auto”; głównie Dom.
+- Stan licznika auta jest nieobowiązkowy; „koszt prądu na 100 km” obejmuje też kilometry na benzynie.
+- Koszt po Cenie krańcowej kWh. kWh po pełnej cenie z Faktury przypadają najpierw autu, resztę pokrył Magazyn energii. Bez Faktury za okres szacunek z ostatniej Faktury.
+- Porównanie z tym samym okresem rok wcześniej, z podziałem na auto i Resztę domu.
+- Rejestr prowadzony w jednej kopii aplikacji; plik CSV przenosi wpisy i jest kopią zapasową. Przebudowa bazy go nie rusza.
+- Wszystko o aucie jest na zakładce „Auto”; Przegląd się nie zmienia.
+
+Później: ładowania publiczne, koszt benzyny, ładowanie w słońcu z danych godzinowych, auto w Podsumowaniu roku, import z aplikacji auta.
 
 ## F7. Zestawienie do druku
 
