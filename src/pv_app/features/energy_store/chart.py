@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 from pv_app.domain.energy_store import MovementKind, Portion, StoreState
 from pv_app.features import formatting as fmt
 from pv_app.features.energy_store.analysis import EnergyStoreView
+from pv_app.features.store_expiry import lost_portions
 
 SUN = "#e8a10c"
 SUN_INK = "#9a6a00"
@@ -34,7 +35,8 @@ def _layout(figure: go.Figure, height: int) -> go.Figure:
 
 def store_figure(view: EnergyStoreView) -> go.Figure:
     """Stan z Faktur (pełne kropki: na koniec, puste: na start), Wygaśnięcia między
-    Fakturami i porcje w dniu, do którego są ważne (szacunek)."""
+    Fakturami i porcje w dniu, do którego są ważne; na czerwono te, z których część wygaśnie
+    (szacunek)."""
     figure = go.Figure()
     invoices = [m for m in view.history if m.kind is MovementKind.INVOICE]
     for movement in invoices:
@@ -106,19 +108,27 @@ def store_figure(view: EnergyStoreView) -> go.Figure:
             )
         )
     portions = view.state.portions if view.state is not None else ()
-    upcoming = [p for p in portions if p.expires_on is not None]
-    if upcoming:
+    upcoming = [p for p in portions if p.expires_on is not None and p.remaining_kwh > 0]
+    lost = lost_portions(view.outlook)
+    for bars, color, name in (
+        ([p for p in upcoming if p not in lost], SUN, "porcje w dniu, do którego są ważne"),
+        ([p for p in upcoming if p in lost], CRITICAL, "porcje, z których coś wygaśnie"),
+    ):
+        if not bars:
+            continue
         figure.add_trace(
             go.Bar(
-                x=[p.expires_on for p in upcoming],
-                y=[float(p.remaining_kwh) for p in upcoming],
-                marker={"color": CRITICAL, "opacity": 0.5},
+                x=[p.expires_on for p in bars],
+                y=[float(p.remaining_kwh) for p in bars],
+                marker={"color": color, "opacity": 0.5},
                 width=12 * 24 * 3600 * 1000,
-                name="porcje w dniu, do którego są ważne (szacunek)",
-                hovertext=[_portion_hover(p) for p in upcoming],
+                name=f"{name} (szacunek)",
+                hovertext=[_portion_hover(p) for p in bars],
                 hoverinfo="text",
             )
         )
+    # Dwa kolory to dwie serie: bez „overlay” Plotly rozsunąłby słupki na boki od ich dat.
+    figure.update_layout(barmode="overlay")
     figure.update_yaxes(title_text="kWh", rangemode="tozero", gridcolor="#e6e6e6")
     # Miesiące liczbami: Plotly podpisałby je po angielsku („Jan 2026”).
     figure.update_xaxes(showgrid=False, tickformat="%m.%Y")

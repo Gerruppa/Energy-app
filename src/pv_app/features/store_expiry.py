@@ -64,7 +64,8 @@ class ExpiryOutlook:
 
 
 def lost_portions(outlook: Iterable[ExpiryOutlook]) -> list[Portion]:
-    """Porcje, z których według szacunku coś wygaśnie (⚠, czerwone na pasku)."""
+    """Porcje, z których według szacunku coś wygaśnie (⚠, czerwone na pasku i na
+    wykresie w czasie)."""
     return [o.portion for o in outlook if not o.used]
 
 

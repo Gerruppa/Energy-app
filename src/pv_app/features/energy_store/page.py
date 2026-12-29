@@ -4,6 +4,7 @@ from functools import partial
 import streamlit as st
 
 from pv_app.domain.energy_store import (
+    EXPIRING_SOON_MONTHS,
     MovementKind,
     Portion,
     StoreMovement,
@@ -58,9 +59,10 @@ class EnergyStoreFeature:
         st.plotly_chart(store_figure(view), config={"displayModeBar": False})
         st.caption(
             "Stan znamy tylko z Faktur: na początku i na koniec każdego okresu. Kropkowana linia "
-            "między nimi oznacza, że przebieg w trakcie okresu jest nieznany. Czerwone słupki "
-            "pokazują, do kiedy ważna jest każda porcja; wygaśnie z niej tylko to, czego do tego "
-            "dnia nie odbierzecie (szacunek)."
+            "między nimi oznacza, że przebieg w trakcie okresu jest nieznany. Słupki pokazują, "
+            "do kiedy ważna jest każda porcja o znanym terminie. Czerwone to porcje ważne najwyżej "
+            f"{EXPIRING_SOON_MONTHS} miesiące od dnia stanu, których nie zdążycie odebrać w "
+            "całości; dla późniejszych jeszcze tego nie szacujemy."
         )
         _render_movements(view, context.view_period.label)
 

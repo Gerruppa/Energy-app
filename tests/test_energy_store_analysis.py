@@ -8,7 +8,8 @@ from pv_app.domain.energy_store import MovementKind
 from pv_app.domain.invoice import DateRange, Invoice, Source
 from pv_app.domain.view_period import ViewPeriod
 from pv_app.features.base import Filters
-from pv_app.features.energy_store.analysis import energy_store_view
+from pv_app.features.energy_store.analysis import EnergyStoreView, energy_store_view
+from pv_app.features.energy_store.chart import CRITICAL, SUN, store_figure
 from pv_app.features.energy_store.page import expiring_caption
 from pv_app.features.overview.analysis import store_tile
 from pv_app.features.overview.top import _portion_label
@@ -149,17 +150,20 @@ def test_months_without_history_a_year_earlier_take_the_average_of_recent_invoic
     assert outlook.lost_kwh.quantize(Decimal("0.01")) == Decimal("25.18")
 
 
-def test_portions_expiring_in_one_window_share_the_import_oldest_first() -> None:
-    # Stan na 30.9.2025: po 30 kWh z października i listopada 2024, a dom pobierał wtedy po
-    # 20 kWh na miesiąc. Październik zużyje 20 z pierwszej porcji (10 wygasa); listopad
-    # zużyje 20 z drugiej (10 wygasa), bo wygasła część pierwszej poboru nie pokrywa.
-    repository = repository_with(
+def two_losing_portions() -> InMemoryRepository:
+    """Stan na 30.9.2025 z porcjami z października i listopada 2024, obie tracą po 10 kWh."""
+    return repository_with(
         store_invoice(OCTOBER_2024, "0", "30", "30", number="F/10/24", imported="20"),
         store_invoice(NOVEMBER_2024, "30", "30", "60", number="F/11/24", imported="20"),
         store_invoice(DEC_2024_SEP_2025, "60", "0", "60", number="F/9/25"),
     )
 
-    result = energy_store_view(repository, view("2025-09"))
+
+def test_portions_expiring_in_one_window_share_the_import_oldest_first() -> None:
+    # Stan na 30.9.2025: po 30 kWh z października i listopada 2024, a dom pobierał wtedy po
+    # 20 kWh na miesiąc. Październik zużyje 20 z pierwszej porcji (10 wygasa); listopad
+    # zużyje 20 z drugiej (10 wygasa), bo wygasła część pierwszej poboru nie pokrywa.
+    result = energy_store_view(two_losing_portions(), view("2025-09"))
 
     assert result is not None
     assert [(o.portion.invoice_number, o.lost_kwh) for o in result.outlook] == [
@@ -208,3 +212,19 @@ def test_expiring_caption_admits_unknown_expiry_of_energy_from_before_first_invo
         "szacunek; żadna porcja o znanym terminie nie traci do tego dnia ważności; "
         "termin 40 kWh sprzed pierwszej Faktury jest nieznany"
     )
+
+
+def test_chart_paints_red_only_portions_that_lose_something() -> None:
+    losing = energy_store_view(two_losing_portions(), view("2025-09"))
+    # Porcja grudniowa zdąży się wykorzystać, a styczniowa jest ważna dłużej.
+    used = energy_store_view(history(), view("2025-11"))
+
+    assert losing is not None and used is not None
+    assert _expiry_bars(losing) == {CRITICAL: [date(2025, 10, 31), date(2025, 11, 30)]}
+    assert set(_expiry_bars(used)) == {SUN}
+    assert date(2025, 12, 31) in _expiry_bars(used)[SUN]
+
+
+def _expiry_bars(result: EnergyStoreView) -> dict[str, list[date]]:
+    """Daty słupków porcji na wykresie, według koloru."""
+    return {t.marker.color: list(t.x) for t in store_figure(result).data if t.type == "bar"}
