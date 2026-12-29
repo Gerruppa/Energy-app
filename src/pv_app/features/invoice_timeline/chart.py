@@ -129,7 +129,7 @@ def timeline_figure(timeline: InvoiceTimeline, today: date) -> go.Figure:
             row,
             gap,
             (CRITICAL, "dash"),
-            f"Luka: {gap.days} dni bez Faktury<br>{fmt.period(gap)}",
+            f"Luka: {fmt.days(gap.days)} bez Faktury<br>{fmt.period(gap)}",
             "luka bez Faktury",
             i == 0,
         )
@@ -165,7 +165,8 @@ def timeline_figure(timeline: InvoiceTimeline, today: date) -> go.Figure:
                 marker={"symbol": "x-thin-open", "size": 10, "color": INK, "line": {"width": 2}},
                 hoverinfo="text",
                 hovertext=[
-                    f"Nakładanie się: {overlap.period.days} dni rozliczone dwa razy<br>"
+                    f"Nakładanie się ({fmt.days(overlap.period.days)}): ten sam okres "
+                    "rozliczony dwa razy<br>"
                     f"{fmt.period(overlap.period)}<br>{first} i {second}"
                 ],
                 name="nakładanie się Faktur",
@@ -189,7 +190,7 @@ def timeline_figure(timeline: InvoiceTimeline, today: date) -> go.Figure:
                         if n.invoice_number
                         else "nie dotyczy żadnej Faktury z aplikacji"
                     )
-                    + f"<br>{fmt.source(n.source)}"
+                    + f"<br>Nota {n.source.invoice_number}, str. {n.source.page}"
                     for n in notes
                 ],
                 name="Nota obciążeniowa",

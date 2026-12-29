@@ -151,7 +151,7 @@ def _cells(row: CsvRow) -> tuple[str, ...]:
 def _hour_end(text: str) -> datetime:
     match = _TIME.fullmatch(text)
     if match is None or not 1 <= int(match.group(4)) <= 24:
-        raise ParseError(f"{TITLE}: nieczytelna godzina {text!r}.")
+        raise ParseError(f"{TITLE}: nieczytelna godzina „{text}”.")
     year, month, day, hour = (int(part) for part in match.groups())
     return datetime(year, month, day) + timedelta(hours=hour)
 
@@ -159,11 +159,11 @@ def _hour_end(text: str) -> datetime:
 def _day(text: str) -> date:
     match = _DAY.fullmatch(text)
     if match is None:
-        raise ParseError(f"{TITLE}: nieczytelny dzień {text!r}.")
+        raise ParseError(f"{TITLE}: nieczytelny dzień „{text}”.")
     try:
         return date(*(int(part) for part in match.groups()))
     except ValueError:
-        raise ParseError(f"{TITLE}: nieczytelny dzień {text!r}.") from None
+        raise ParseError(f"{TITLE}: nieczytelny dzień „{text}”.") from None
 
 
 def _is_extra_hour(hour_end: datetime) -> bool:
@@ -175,4 +175,4 @@ def _kwh(text: str) -> Decimal:
     try:
         return parse_number(text)
     except InvalidOperation:
-        raise ParseError(f"{TITLE}: nieczytelna ilość energii {text!r}.") from None
+        raise ParseError(f"{TITLE}: nieczytelna ilość energii „{text}”.") from None

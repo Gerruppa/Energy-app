@@ -66,7 +66,11 @@ def _month_ticks(days: list[date]) -> tuple[list[datetime], list[str]]:
 
 
 def _hover(series: UnitPriceSeries, price: UnitPrice, with_zone: bool) -> str:
-    unit = "zł/kWh" if series.unit == "kWh" else f"zł/{series.unit}"
+    unit = (
+        "zł/kWh"
+        if series.unit == "kWh"
+        else f"zł/{'mies.' if series.unit == 'mc' else series.unit}"
+    )
     lines = [
         f"{series_name(series, with_zone)}: {fmt.decimal_pl(price.price_net)} {unit} netto",
         f"Faktura {fmt.period(price.period)}",

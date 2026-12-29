@@ -148,7 +148,7 @@ def days_text(value: Decimal) -> str:
     days = int(value.quantize(Decimal(1), ROUND_HALF_UP))
     if days == 0:
         return "niecały dzień"
-    return "1 dzień" if days == 1 else f"{days} dni"
+    return fmt.days(days)
 
 
 def _lost(outlook: ExpiryOutlook) -> str:
@@ -197,13 +197,13 @@ def outlook_help(outlook: ExpiryOutlook) -> str:
     basis = "tyle, ile w tych samych miesiącach rok wcześniej (z Faktur, rozkład na miesiące)"
     if not outlook.year_earlier:
         basis += (
-            ", a w miesiącach bez Faktur rok wcześniej średnio tyle, ile dziennie w Fakturach "
+            ", a w miesiącach bez Faktur rok wcześniej tyle, ile wynosi średnia dzienna z Faktur "
             f"z ostatnich {AVERAGE_MONTHS} miesięcy"
         )
     return (
         f"Szacunek. Zakładamy, że do dnia Wygaśnięcia dom pobierze z sieci {basis}. Prąd "
-        "pobrany z sieci pokrywa najpierw najstarsza porcja; czego nie zdążycie odebrać, to "
-        "wygasa. Dni: część, która wygaśnie, podzielona przez prąd pobierany z sieci na dzień "
-        f"{fmt.in_month_name(outlook.month)} (ok. {fmt.kwh(outlook.daily_imported_kwh, 1)} "
-        "dziennie)."
+        "pobrany z sieci pokrywa najpierw najstarsza porcja; to, czego nie zdążycie "
+        "odebrać, wygasa. Dni: część, która wygaśnie, podzielona przez prąd pobierany "
+        f"z sieci na dzień {fmt.in_month_name(outlook.month)} "
+        f"(ok. {fmt.kwh(outlook.daily_imported_kwh, 1)} dziennie)."
     )

@@ -69,7 +69,7 @@ TERMS = {
     "result": "Suma wszystkich Pozycji faktury brutto: sprzedaż energii plus dystrybucja.",
     "forecast": FORECAST_HELP,
     "amount_due": (
-        "Wynik rozliczenia minus Prognozy i wpłaty, które już poszły. Ujemna kwota to "
+        "Wynik rozliczenia minus Prognozy i wpłaty, które już zapłaciliście. Ujemna kwota to "
         "nadpłata do zwrotu albo do zaliczenia na kolejne Prognozy."
     ),
     "balance": (
@@ -115,7 +115,7 @@ def render_invoice_page(context: FeatureContext, archive: FileArchive, number: s
 
 def _render_navigation(sheet: InvoiceSheet, archive: FileArchive) -> None:
     with st.container(key="invoice-nav"):
-        columns = st.columns([2, 1, 3, 2, 3], vertical_alignment="center")
+        columns = st.columns([5, 2, 7, 5, 5], vertical_alignment="center")
         columns[0].button(
             "◀ Poprzednia Faktura",
             disabled=sheet.previous_number is None,
@@ -157,11 +157,11 @@ def _render_header(sheet: InvoiceSheet, point_name: str) -> None:
     header = invoice.header
     period = header.billing_period
     st.title(f"{invoice.kind.value} {invoice.number}")
-    st.markdown(f"**{point_name}** · {fmt.period(period)} ({period.days} dni)")
+    st.markdown(f"**{point_name}** · {fmt.period(period)} ({fmt.days(period.days)})")
     if invoice.correction is not None:
         correction = invoice.correction
         st.markdown(
-            f"Koryguje Fakturę **{correction.corrected_invoice_number}** z "
+            f"Koryguje Fakturę **{correction.corrected_invoice_number}** z dnia "
             f"{fmt.day(correction.corrected_invoice_issue_date)}. Przyczyna: {correction.reason}",
             help=TERMS["correcting"],
         )
@@ -277,7 +277,7 @@ def _render_energy_settlement(invoice: Invoice) -> None:
     _metrics(figures)
     st.caption(
         f"Oddane do sieci {fmt.kwh(store.exported_kwh)}, pobrane z sieci "
-        f"{fmt.kwh(store.imported_kwh)}, z tego za energię zapłacono od "
+        f"{fmt.kwh(store.imported_kwh)}, z tego opłatę za energię naliczono od "
         f"{fmt.kwh(invoice.billed_energy_kwh)}. Z tego okresu w Magazynie energii zostaje "
         f"{fmt.kwh(store.remaining_from_this_period_kwh)} na 12 miesięcy. "
         f"Źródło: {fmt.source(store.source)}"
@@ -410,7 +410,7 @@ def _render_year_earlier(sheet: InvoiceSheet) -> None:
     this_period = f"Ten okres ({_short(invoice.header.billing_period)})"
     year_before = f"Rok wcześniej ({_short(earlier.period)})"
     if earlier.imported_kwh is None:
-        st.markdown("Brak Waszych Faktur za cały ten okres rok wcześniej.")
+        st.markdown("Brak Waszych Faktur obejmujących cały ten okres rok wcześniej.")
     else:
         rows = [
             {
@@ -442,13 +442,13 @@ def _render_year_earlier(sheet: InvoiceSheet) -> None:
         note = f"Z Faktur: {', '.join(earlier.invoice_numbers)}."
         if earlier.approximate:
             note += (
-                " ≈ wycięte z Faktury za dłuższy okres: kWh i Składniki zmienne proporcjonalnie "
-                "do dni, Składniki stałe po równo na miesiące."
+                " ≈ oznacza liczby wyliczone z Faktury za dłuższy okres: kWh i Składniki zmienne "
+                "proporcjonalnie do dni, Składniki stałe po równo na miesiące."
             )
         st.caption(note)
     if earlier.tauron_imported_kwh is not None and earlier.tauron_source is not None:
         st.caption(
-            f"Tauron na tej Fakturze podaje pobrane w analogicznym okresie rok wcześniej: "
+            f"Tauron na tej Fakturze podaje, ile pobraliście w analogicznym okresie rok wcześniej: "
             f"{fmt.kwh(earlier.tauron_imported_kwh)} ({fmt.source(earlier.tauron_source)})."
         )
 

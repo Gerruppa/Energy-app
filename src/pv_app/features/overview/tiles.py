@@ -142,6 +142,14 @@ def balance(repository: Repository, filters: Filters) -> Balance | None:
     )
 
 
+def with_debit_notes(result: Balance) -> str:
+    """„z Notą obciążeniową X” albo „z Notami obciążeniowymi X, Y”; pusty tekst bez Not."""
+    if not result.debit_notes:
+        return ""
+    notes = "Notą obciążeniową" if len(result.debit_notes) == 1 else "Notami obciążeniowymi"
+    return f"z {notes} {', '.join(result.debit_notes)}"
+
+
 RISING_OVERPAYMENT_INVOICES = 3
 """Na tylu ostatnich Fakturach z rzędu nadpłata musi rosnąć, żeby kafelek Salda dał sygnał."""
 COST_AVERAGE_MONTHS = 12

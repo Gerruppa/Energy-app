@@ -143,7 +143,7 @@ def test_months_without_history_a_year_earlier_take_the_average_of_recent_invoic
     [outlook] = result.outlook
     assert outlook.portion.invoice_number == "F/9/24"
     assert not outlook.year_earlier
-    assert "średnio" in outlook_help(outlook)
+    assert "średnia dzienna" in outlook_help(outlook)
     assert outlook.lost_kwh.quantize(Decimal("0.01")) == Decimal("25.18")
 
 

@@ -119,7 +119,7 @@ def _forecast_hover(line: ForecastLine) -> str:
     return "<br>".join(
         [
             f"Prognoza Taurona {fmt.period(line.period)}",
-            f"Przewidziane pobrane z sieci: {amount}",
+            f"Przewidywana Energia pobrana: {amount}",
             f"Zaliczka: {fmt.zl(line.gross)}, termin {fmt.day(line.due_date)}",
             "Nie wchodzi do Kosztu okresu ani kWh.",
             f"Źródło: {fmt.source(line.source)}",

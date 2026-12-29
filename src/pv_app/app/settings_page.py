@@ -33,9 +33,6 @@ def render_settings_page(
 ) -> None:
     st.title(f"Ustawienia: {point.icon.emoji} {point.name}")
     st.caption(f"Numer PPE {point.ppe_number} · {point.address}")
-    if st.button("Wróć do dashboardu"):
-        close_settings_page()
-        st.rerun()
     if st.session_state.pop(_SAVED, False):
         st.success("Zapisano ustawienia.")
 
@@ -89,7 +86,7 @@ def _render_address(point: MeteringPoint) -> None:
     st.code(f"?{METERING_POINT_QUERY_KEY}={point.slug}", language=None)
     st.write(
         "Ten punkt poboru ma własny adres strony: dopisz go do adresu aplikacji i zapisz w "
-        "zakładkach przeglądarki, żeby otwierać od razu jego dashboard. Adres zostaje taki sam "
+        "zakładkach przeglądarki, żeby otwierać od razu jego widok. Adres zostaje taki sam "
         "po zmianie nazwy."
     )
 
@@ -123,7 +120,7 @@ def _render_delete(repository: Repository, archive: FileArchive, point: Metering
         st.write(
             f"Usuwa punkt poboru {point.name} z tej kopii aplikacji razem z jego Fakturami, "
             "Notami obciążeniowymi, Profilem godzinowym i plikami w archiwum. Tego nie da się "
-            "cofnąć; żeby wrócić, trzeba dodać punkt poboru i wgrać pliki ponownie. Inne "
+            "cofnąć; żeby go przywrócić, trzeba dodać punkt poboru i wgrać pliki ponownie. Inne "
             "punkty poboru zostają."
         )
         confirmation_key = _key("delete_name", point)

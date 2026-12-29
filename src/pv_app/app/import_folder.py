@@ -362,5 +362,6 @@ def folder_message(summary: ImportSummary) -> str | None:
     message = "Z Folderu do importu: " + ", ".join(parts) + "."
     if summary.rejected:
         reasons = "\n".join(f"- {r.file_name}: {r.reason}" for r in summary.rejected)
-        message += f" Odrzucone leżą w podfolderze {REJECTED_FOLDER}:\n\n{reasons}"
+        lie = "Odrzucony plik leży" if len(summary.rejected) == 1 else "Odrzucone pliki leżą"
+        message += f" {lie} w podfolderze {REJECTED_FOLDER}:\n\n{reasons}"
     return message

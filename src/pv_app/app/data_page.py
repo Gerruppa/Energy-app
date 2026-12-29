@@ -77,12 +77,9 @@ def render_data_page(context: FeatureContext, archive: FileArchive) -> None:
     point, today = context.metering_point, context.today
     st.title(f"Dane: {point.icon.emoji} {point.name}")
     st.caption(
-        "Skąd biorą się liczby na dashboardzie: które okresy mają Fakturę, na jakim odczycie, "
-        "i narzędzia do porządkowania danych."
+        "Skąd biorą się liczby w aplikacji: które okresy mają Fakturę i na jakim odczycie się "
+        "ona opiera. Są tu też narzędzia do porządkowania danych."
     )
-    if st.button("Wróć do dashboardu"):
-        close_data_page()
-        st.rerun()
     if (deleted := st.session_state.pop(_DELETED, None)) is not None:
         st.success(f"Usunięto Fakturę {deleted}.")
 
@@ -114,9 +111,11 @@ def _render_timeline(timeline: InvoiceTimeline, today: date) -> None:
         f"{month_label(month_index(estimate.window.end))}"
     )
     count = len(estimate.months)
+    without_invoice = len(estimate.without_invoice)
+    verb = "nie mają" if without_invoice in (2, 3, 4) else "nie ma"
     missing = (
-        f" {len(estimate.without_invoice)} z 12 miesięcy nie ma Faktury, więc o nich nie wiadomo."
-        if estimate.without_invoice
+        f" {without_invoice} z 12 miesięcy {verb} Faktury, więc nie wiadomo, jaki był odczyt."
+        if without_invoice
         else ""
     )
     if count:
@@ -132,7 +131,7 @@ def _render_timeline(timeline: InvoiceTimeline, today: date) -> None:
         st.success(f"🟢 Ostatnie 12 miesięcy ({window}): żaden miesiąc na odczycie szacunkowym.")
     for gap in timeline.gaps:
         st.error(
-            f"Luka: brak Faktury {fmt.for_period(gap)} ({gap.days} dni). "
+            f"Luka: brak Faktury {fmt.for_period(gap)} ({fmt.days(gap.days)}). "
             "Wgraj brakującą Fakturę, żeby sumy obejmowały cały okres."
         )
     for overlap in timeline.overlaps:
@@ -210,7 +209,7 @@ def _delete_question(period: TimelinePeriod) -> str:
     question = f"Na pewno usunąć Fakturę {period.number}? Tego nie da się cofnąć."
     if period.corrects:
         question += (
-            f" To Faktura korygująca: po jej usunięciu w sumach znów liczy się "
+            f" To Faktura korygująca: po jej usunięciu w sumach znów będzie liczona "
             f"Faktura {period.corrects}."
         )
     if period.superseded_by:
@@ -290,7 +289,7 @@ def _to_check_message(period: PeriodComparison) -> str:
         causes.append("odczyt szacunkowy na sąsiedniej Fakturze, wyrównany w tym okresie")
     return (
         f"Do sprawdzenia: {fmt.period(period.period)}, Faktura {period.invoice_number} "
-        f"({fmt.source(period.energy_source)}): eLicznik różni się o "
+        f"({fmt.source(period.energy_source)}): różnica między eLicznikiem a Fakturą: "
         f"{'; '.join(parts)}. Możliwe przyczyny: {'; '.join(causes)}."
     )
 
@@ -300,8 +299,8 @@ def _render_elicznik_comparison(comparison: ElicznikComparison) -> None:
     st.caption(
         "Energia pobrana i oddana z Faktury obok Sum dziennych z eLicznika (pełne doby Profilu "
         "godzinowego albo dzienny eksport) po Zbilansowaniu godzinowym, dla każdego Okresu "
-        "rozliczeniowego (bez Faktur zastąpionych). Liczby na dashboardzie biorą kWh "
-        "z Faktur; różnicy nie wyrównujemy, tylko ją pokazujemy. "
+        "rozliczeniowego (bez Faktur zastąpionych). Aplikacja bierze kWh z Faktur; "
+        "różnicy nie wyrównuje, tylko ją pokazuje. "
         f"Różnica powyżej {fmt.decimal_pl(THRESHOLD_PERCENT)}% oznacza okres do sprawdzenia."
     )
     if comparison.periods:
@@ -371,8 +370,8 @@ def _render_folder_imports(context: FeatureContext) -> None:
     entries = context.repository.list_folder_imports()
     if not entries:
         st.info(
-            "Z Folderu do importu nie wzięto jeszcze żadnego pliku. Pliki zapisane do niego "
-            "importują się same przy otwarciu strony."
+            "Nie zaimportowano jeszcze żadnego pliku z Folderu do importu. Pliki zapisane do "
+            "niego importują się same przy otwarciu strony."
         )
         return
     points = {p.ppe_number: p for p in context.repository.list_metering_points()}
@@ -395,10 +394,10 @@ def _render_folder_imports(context: FeatureContext) -> None:
         selection_mode="single-row",
     )
     st.caption(
-        f"Ostatnie {FOLDER_IMPORT_LIMIT} plików wziętych z Folderu do importu, wszystkich "
-        "punktów poboru, od najnowszego. Kliknij zaimportowaną Fakturę, żeby otworzyć ją "
-        f"po ludzku. Odrzucony plik leży w podfolderze {REJECTED_FOLDER} razem z plikiem "
-        "tekstowym z powodem."
+        f"Ostatnie {FOLDER_IMPORT_LIMIT} plików wziętych z Folderu do importu, dla "
+        "wszystkich punktów poboru, od najnowszego. Kliknij zaimportowaną Fakturę, żeby "
+        f"otworzyć ją po ludzku. Odrzucony plik leży w podfolderze {REJECTED_FOLDER} razem "
+        "z plikiem tekstowym z powodem."
     )
 
 

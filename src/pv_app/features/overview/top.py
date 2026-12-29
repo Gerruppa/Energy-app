@@ -31,6 +31,7 @@ from pv_app.features.overview.tiles import (
     last_invoice,
     next_payment,
     overpayment_signal,
+    with_debit_notes,
 )
 from pv_app.features.store_expiry import (
     ExpiryOutlook,
@@ -161,7 +162,7 @@ def _render_status(status: InvoiceStatus) -> None:
                 text, button = st.columns([3, 1], vertical_alignment="center")
                 text.html(
                     f"<span>⚠ <b>Brakuje Faktury {escape(expected)}.</b> Okres skończył się "
-                    f"{fmt.day(status.expected_period.end)}, Faktura zwykle przychodzi do "
+                    f"{fmt.day(status.expected_period.end)}, a Faktura zwykle przychodzi do "
                     f"ok. {fmt.day(status.expected_by)}.</span>"
                 )
                 button.button("Wgraj Fakturę", on_click=open_import, key="status_import")
@@ -246,7 +247,7 @@ def signal_text(signal: OverpaymentSignal) -> str:
         label = (
             "Wystarczy na niecały miesiąc" if months == 0 else f"Wystarczy na ok. {months} mies."
         )
-        how = f"Nadpłata {fmt.zl(signal.overpayment)} podzielona przez {average}, zaokrąglone."
+        how = f"Nadpłata {fmt.zl(signal.overpayment)} podzielona przez {average}, w zaokrągleniu."
     return (
         '<div class="pv-signal"><p>↗ <b>Nadpłata rośnie.</b> Możecie poprosić Tauron '
         "o zwrot nadpłaty albo o obniżenie Prognoz.</p>"
@@ -256,13 +257,9 @@ def signal_text(signal: OverpaymentSignal) -> str:
 
 def _balance_fact(result: Balance | None, signal: OverpaymentSignal | None = None) -> str:
     if result is None:
-        return _fact("Saldo", BALANCE_HELP, "—", "brak Faktury do końca okresu")
+        return _fact("Saldo", BALANCE_HELP, "—", "brak Faktury za okres zakończony do tego dnia")
     source = escape(fmt.source(result.source))
-    notes = (
-        f"; z Notą obciążeniową {escape(', '.join(result.debit_notes))}"
-        if result.debit_notes
-        else ""
-    )
+    notes = f"; {escape(with_debit_notes(result))}" if result.debit_notes else ""
     if not result.from_account:
         label = "Do zwrotu według Faktury" if result.overpaid else "Do zapłaty według Faktury"
         return _fact(
@@ -395,8 +392,8 @@ def _store_hero(tile: StoreTile) -> str:
   {_expiry_list(tile.outlook)}
   <details class="pv-what"><summary>Co to jest Magazyn energii?</summary>
     <p>{escape(store_help(movement.discount_coefficient))} Najpierw odbierana jest najstarsza
-    porcja. Czerwone, kreskowane: porcje, które wygasną w {EXPIRING_SOON_MONTHS} miesiące, zanim
-    zdążycie je odebrać (szacunek).
+    porcja. Czerwone, kreskowane: porcje, które wygasną w ciągu {EXPIRING_SOON_MONTHS} miesięcy,
+    zanim zdążycie je odebrać (szacunek).
     {escape(ESTIMATE_HELP)}</p>
   </details>
 </section>"""

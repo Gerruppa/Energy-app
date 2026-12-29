@@ -1,4 +1,4 @@
-"""Miesiące w zdaniach: przyimek zgodny z polską wymową („we wrześniu”)."""
+"""Odmiana w zdaniach: przyimek przed miesiącem („we wrześniu”), „1 dzień” i „5 dni”."""
 
 from datetime import date
 
@@ -38,3 +38,7 @@ def test_calendar_month_period_uses_the_same_preposition() -> None:
     september = DateRange(date(YEAR, 9, 1), date(YEAR, 9, 30))
 
     assert fmt.during(september) == f"we wrześniu {YEAR}"
+
+
+def test_day_count_is_inflected() -> None:
+    assert [fmt.days(n) for n in (1, 2, 22)] == ["1 dzień", "2 dni", "22 dni"]

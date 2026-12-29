@@ -25,8 +25,8 @@ PERIOD_COST_HELP = (
     "Bez Prognoz i nadpłat."
 )
 APPROXIMATE_HELP = (
-    "≈ liczby wyliczone z Faktury za dłuższy okres: kWh i Składniki zmienne proporcjonalnie "
-    "do dni, Składniki stałe po równo na miesiące."
+    "≈ oznacza liczby wyliczone z Faktury za dłuższy okres: kWh i Składniki zmienne "
+    "proporcjonalnie do dni, Składniki stałe po równo na miesiące."
 )
 
 
@@ -64,13 +64,13 @@ class OverviewFeature:
                 f"płaski blok na wysokości średniej miesięcznej. {BLOCK_NOTE}",
             )
         with toggle:
-            compare = st.checkbox("porównaj z rokiem wcześniej", value=True, key="compare")
+            compare = st.checkbox("Porównaj z poprzednim rokiem", value=True, key="compare")
         st.plotly_chart(
             energy_figure(chart, point.net_metering, compare),
             config={"displayModeBar": False},
         )
         st.caption(
-            "Przerywany kontur: te same Faktury rok wcześniej. "
+            "Przerywany kontur: Faktury za ten sam okres rok wcześniej. "
             "„?” — miesiąc bez Faktury. Wyróżniony fragment to wybrany Okres widoku."
         )
         comparison = year_over_year(context.repository, context.filters)
@@ -108,13 +108,17 @@ def _change(current: Decimal | None, earlier: Decimal | None) -> str:
     return f"{arrow} {abs(change):.0f}%"
 
 
+def _capitalized(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _render_comparison(context: FeatureContext, comparison: YearOverYear) -> None:
     point = context.metering_point
     period = context.view_period
     current, earlier = comparison.current, comparison.year_earlier
     st.subheader(
-        f"{period.label} a {period.year_earlier().label}",
-        help="Rok do roku z Waszej własnej historii Faktur. " + APPROXIMATE_HELP,
+        f"{_capitalized(period.label)} a {period.year_earlier().label}",
+        help="Porównanie rok do roku z Waszych Faktur. " + APPROXIMATE_HELP,
     )
     this_column = period.label + (" ≈" if current.approximate else "")
     earlier_column = period.year_earlier().label + (

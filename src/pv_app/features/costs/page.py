@@ -36,8 +36,8 @@ AVERAGE_PRICE_HELP = (
     "zapłaciliście, także opłaty stałe."
 )
 APPROXIMATE_HELP = (
-    "≈ liczby wyliczone z Faktury za dłuższy okres: kWh i Składniki zmienne proporcjonalnie "
-    "do dni, Składniki stałe po równo na miesiące."
+    "≈ oznacza liczby wyliczone z Faktury za dłuższy okres: kWh i Składniki zmienne "
+    "proporcjonalnie do dni, Składniki stałe po równo na miesiące."
 )
 GROUPS_HELP = (
     "Pozycje faktury zebrane w pięć grup. Pełną listę Pozycji, tak jak na Fakturze, pokazuje "
@@ -154,10 +154,10 @@ def _render_cost_chart(context: FeatureContext) -> None:
             + COST_BLOCK_NOTE,
         )
     with toggle:
-        compare = st.checkbox("porównaj z rokiem wcześniej", value=True, key="costs_compare")
+        compare = st.checkbox("Porównaj z poprzednim rokiem", value=True, key="costs_compare")
     st.plotly_chart(cost_figure(chart, compare), config={"displayModeBar": False}, key="cost_chart")
     st.caption(
-        "Przerywany kontur: te same Faktury rok wcześniej. „?” — miesiąc bez Faktury. "
+        "Przerywany kontur: Faktury za ten sam okres rok wcześniej. „?” — miesiąc bez Faktury. "
         "Wyróżniony fragment to wybrany Okres widoku."
     )
 
@@ -271,7 +271,7 @@ def _render_balance_history(context: FeatureContext) -> None:
         key="balance_history",
     )
     st.caption(
-        "Kropka na każdą Fakturę (kolor: Podstawa rozliczenia) i Notę obciążeniową, w dniu "
+        "Każda kropka to Faktura (kolor: Podstawa rozliczenia) albo Nota obciążeniowa w dniu "
         "wystawienia; najedź na kropkę, żeby zobaczyć numer Faktury i stronę. Wyróżniony "
         "fragment to wybrany Okres widoku."
     )
@@ -294,7 +294,7 @@ def _render_invoices(context: FeatureContext) -> None:
         st.caption(
             "Kliknij wiersz, żeby otworzyć Fakturę po ludzku (z wydrukiem). "
             "Koszt okresu to Wynik rozliczenia brutto z Faktury (sprzedaż + dystrybucja) "
-            "minus bonifikaty z Faktury i z Not obciążeniowych za ten okres, bez Prognoz "
+            "minus Bonifikaty z Faktury i z Not obciążeniowych za ten okres, bez Prognoz "
             "i nadpłat. Faktura zastąpiona Fakturą korygującą zostaje na liście, ale liczy "
             "się korekta. 🟡 odczyt szacunkowy: Tauron oszacował stan licznika, kolejna Faktura "
             "go wyrówna."

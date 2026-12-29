@@ -6,6 +6,7 @@ import streamlit as st
 
 from pv_app.app.data_page import DATA_PAGE, close_data_page, render_data_page
 from pv_app.app.feature_tabs import render_feature_tabs
+from pv_app.app.home_button import render_home_button
 from pv_app.app.import_folder import (
     LeftInFolder,
     folder_message,
@@ -21,6 +22,7 @@ from pv_app.app.settings_page import (
     close_settings_page,
     render_settings_page,
 )
+from pv_app.app.streamlit_texts import render_polish_streamlit_texts
 from pv_app.app.view_period_switcher import current_view_period, render_view_period_switcher
 from pv_app.app.wizard_page import (
     ADDED_FROM_IMPORT_FOLDER,
@@ -45,6 +47,7 @@ from pv_app.storage.archive import FileArchive
 from pv_app.storage.sqlite import SqliteRepository
 
 st.set_page_config(page_title="PV app", page_icon="⚡", layout="wide")
+render_polish_streamlit_texts()
 
 repository = SqliteRepository(database_path())
 archive = FileArchive(archive_dir())
@@ -141,13 +144,16 @@ try:
         (st.warning if with_rejected else st.success)(message)
 
     if (new_point := st.session_state.get(NEW_METERING_POINT)) is not None:
+        render_home_button()
         from_folder = st.session_state.get(FROM_IMPORT_FOLDER) == new_point.ppe_number
         render_naming_step(
             repository, archive, new_point, import_folder=import_folder if from_folder else None
         )
     elif st.session_state.get(ADDING_METERING_POINT):
+        render_home_button()
         render_wizard(repository, archive)
     elif st.session_state.get(IMPORTING):
+        render_home_button()
         render_import_page(repository, archive, import_folder)
     elif not metering_points:
         st.title("Witaj!")
@@ -219,12 +225,16 @@ try:
             repository=repository, metering_point=point, view_period=view_period, today=today()
         )
         if st.session_state.get(SETTINGS_PAGE):
+            render_home_button()
             render_settings_page(repository, archive, point)
         elif st.session_state.get(DATA_PAGE):
+            render_home_button()
             render_data_page(context, archive)
         elif (invoice_number := requested_invoice()) is not None:
+            render_home_button()
             render_invoice_page(context, archive, invoice_number)
         elif (summary_year := requested_year_summary()) is not None:
+            render_home_button()
             render_year_summary_page(context, summary_year)
         else:
             st.title(f"{point.icon.emoji} {point.name}")
@@ -235,7 +245,7 @@ try:
                     "Podsumowanie roku do druku",
                     on_click=open_year_summary,
                     args=(view_period.year,),
-                    help="Strona do wydruku na A4 (Ctrl+P) za ten rok.",
+                    help="Podsumowanie tego roku do wydruku na A4 (Ctrl+P).",
                 )
             render_feature_tabs(available_features(repository, point), context)
 finally:

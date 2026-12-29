@@ -47,10 +47,11 @@ def _settlement_text(invoice: Invoice) -> str:
             f", Współczynnik opustu {fmt.decimal_pl(store.discount_coefficient)}" if store else ""
         )
         return f"Net-metering (fotowoltaika){coefficient}"
-    return "standardowe (bez fotowoltaiki)"
+    return "Standardowe (bez fotowoltaiki)"
 
 
-def _close_wizard() -> None:
+def close_wizard() -> None:
+    """Zamyka kreator na każdym kroku."""
     for key in (NEW_METERING_POINT, _WIZARD_UPLOAD, ADDING_METERING_POINT, FROM_IMPORT_FOLDER):
         st.session_state.pop(key, None)
 
@@ -59,7 +60,7 @@ def render_wizard(repository: Repository, archive: FileArchive) -> None:
     st.title("Dodaj punkt poboru")
     st.write(
         "Wgraj jedną Fakturę Tauron (PDF) z tego punktu poboru. Aplikacja odczyta z niej "
-        "numer PPE, adres i taryfę, a Ty nadasz punktowi poboru tylko nazwę."
+        "numer PPE, adres i taryfę, a Ty tylko nadasz punktowi poboru nazwę."
     )
     if repository.list_metering_points() and st.button("Anuluj", key="wizard_cancel"):
         # Z paska bocznego (są już PPE) kreator da się zamknąć przed wgraniem Faktury.
@@ -136,7 +137,7 @@ def render_naming_step(
     if st.button("Anuluj"):
         # Ze strony importu wraca do podsumowania, z ekranu powitalnego zamyka kreator.
         # Z Folderu do importu: pliki zostają w folderze, komunikat wraca.
-        _close_wizard()
+        close_wizard()
         if not st.session_state.get(IMPORTING):
             st.session_state.pop(IMPORT_SUMMARY, None)
         st.rerun()
@@ -192,7 +193,7 @@ def _add_from_import_folder(
         repository, archive, import_folder, new_point, name=name, icon=icon, charges_car=charges_car
     )
     point = added.point
-    _close_wizard()
+    close_wizard()
     message = (
         f"Punkt poboru {point.name} już jest w aplikacji; dodano do niego Faktury."
         if added.already_existed

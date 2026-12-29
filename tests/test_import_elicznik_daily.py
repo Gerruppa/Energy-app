@@ -68,7 +68,7 @@ def test_unreadable_day_is_rejected() -> None:
     result = import_csv(rows, "Dane.csv")
 
     assert result.daily_export is None
-    assert result.rejection == "Eksport eLicznika: nieczytelny dzień '2026-01-05 1:00'."
+    assert result.rejection == "Eksport eLicznika: nieczytelny dzień „2026-01-05 1:00”."
 
 
 def test_unknown_csv_is_rejected() -> None:

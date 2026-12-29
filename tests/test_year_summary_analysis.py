@@ -377,7 +377,7 @@ def test_energy_store_year_balance_closes_without_expiry_in_the_first_year() -> 
     assert (store.credited_kwh, store.discount_kwh) == (Decimal("70"), Decimal("25"))
     assert store.expired_kwh == Decimal("0")
     assert store.rounding_kwh == Decimal("0")
-    assert store.expired_sentence == "W roku nic nie wygasło."
+    assert store.expired_sentence == "W ciągu roku nic nie wygasło."
 
 
 def test_metering_point_without_net_metering_has_no_energy_store_section() -> None:
@@ -409,7 +409,7 @@ def test_expiry_in_days_of_import_matches_the_energy_store_tab_on_the_same_state
     assert expiry.days is not None and round(expiry.days) == 12
     assert summary.energy_store.expired_days == expiry.days
     assert summary.energy_store.expired_sentence == (
-        "Wygasło w roku: 40 kWh, mniej więcej tyle, ile dom pobiera z sieci przez 12 dni "
+        "Wygasło w ciągu roku: 40 kWh, mniej więcej tyle, ile dom pobiera z sieci przez 12 dni "
         "w styczniu."
     )
 
@@ -706,7 +706,7 @@ def test_lead_sentences_for_less_import_than_the_year_earlier_and_no_expiry() ->
     assert summary.lead_sentences == (
         "Pobraliście z sieci 1 080 kWh, o 10% (120 kWh) mniej niż rok wcześniej.",
         "Magazyn energii pokrył 22% prądu pobranego z sieci (240 kWh).",
-        "Z Magazynu energii nic w roku nie wygasło.",
+        "Z Magazynu energii nic nie wygasło w ciągu roku.",
     )
     assert_facts_only(summary.lead_sentences)
 
@@ -715,7 +715,7 @@ def test_lead_sentence_for_an_expiry_in_the_year() -> None:
     summary = year_summary(expiring_store(), HOME, 2026, TODAY)
 
     assert summary is not None
-    assert summary.lead_sentences[2] == "Z Magazynu energii wygasło w roku 40 kWh."
+    assert summary.lead_sentences[2] == "Z Magazynu energii wygasło w ciągu roku 40 kWh."
     assert_facts_only(summary.lead_sentences)
 
 
@@ -772,6 +772,6 @@ def test_lead_sentences_in_the_first_year_say_there_is_nothing_to_compare() -> N
 
     assert summary is not None
     assert summary.lead_sentences[0] == (
-        "Pobraliście z sieci 1 200 kWh; za rok wcześniej brak danych do porównania."
+        "Pobraliście z sieci 1 200 kWh; brak danych z poprzedniego roku do porównania."
     )
     assert_facts_only(summary.lead_sentences)
