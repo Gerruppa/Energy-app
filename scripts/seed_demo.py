@@ -3,6 +3,10 @@
     uv run python scripts/seed_demo.py KATALOG             # fixture'y z tests/fixtures
     uv run python scripts/seed_demo.py KATALOG --references # prawdziwe pliki z References/
 
+Folder trzyma jeden rodzaj danych (``SEED_KIND_FILE``): wymyślone (``demo-data``) albo prawdziwe
+(``demo-data-references``). Do danych innego rodzaju albo nieznanego pochodzenia skrypt nic nie
+dopisuje.
+
 Potem (PowerShell): ``$env:PV_APP_DATA_DIR = "KATALOG"; uv run python -m pv_app``.
 Pliki przechodzą przez ``import_files`` jak na stronie importu (duplikaty pomijane, kopie
 w ``KATALOG/archive``), a każdy nowy PPE powstaje przez ``add_new_metering_point`` jak
@@ -42,6 +46,9 @@ from pv_app.storage.sqlite import SqliteRepository
 
 ROOT = Path(__file__).resolve().parent.parent
 ELICZNIK_WEEKS = 4
+DATABASE = "pv_app.sqlite3"
+SEED_KIND_FILE = "RODZAJ-DANYCH.txt"
+INVENTED, REAL = "wymyślone (tests/fixtures)", "prawdziwe (References)"
 SERIES = (
     "pobór [kWh]",
     "oddanie [kWh]",
@@ -166,11 +173,27 @@ def _report(summary: ImportSummary) -> None:
         print(f"pominięto {skipped.file_name}: {skipped.reason}")
 
 
+def _claim(data_dir: Path, kind: str) -> str | None:
+    """Oznacza folder rodzajem danych; opis przyczyny, gdy są w nim dane innego rodzaju."""
+    marker = data_dir / SEED_KIND_FILE
+    found = marker.read_text(encoding="utf-8").strip() if marker.is_file() else None
+    if found is None and (data_dir / DATABASE).exists():
+        found = "nieznanego pochodzenia"
+    if found is not None and found != kind:
+        return f"{data_dir} ma już dane {found}, a te są {kind}. Podaj inny katalog."
+    data_dir.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f"{kind}\n", encoding="utf-8")
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("data_dir", type=Path)
     parser.add_argument("--references", action="store_true", help="prawdziwe pliki z References/")
     args = parser.parse_args()
+    refusal = _claim(args.data_dir, REAL if args.references else INVENTED)
+    if refusal is not None:
+        parser.error(refusal)
 
     paths: list[Path]
     read: Reader
@@ -182,7 +205,7 @@ def main() -> None:
         paths, read = sorted((ROOT / "tests" / "fixtures").glob("*.json")), read_fixture
     files = [UploadedFile(p.name, p.read_bytes()) for p in paths]
 
-    repository = SqliteRepository(args.data_dir / "pv_app.sqlite3")
+    repository = SqliteRepository(args.data_dir / DATABASE)
     archive = FileArchive(args.data_dir / "archive")
     try:
         summary = import_files(repository, archive, files, read=read)

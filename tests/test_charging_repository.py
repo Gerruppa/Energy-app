@@ -1,6 +1,5 @@
 """Ładowania w Repository: każdy adapter zachowuje się tak samo."""
 
-import sqlite3
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -9,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from old_database import OldDatabase
 from pv_app.domain.charging import ChargingSession, TimeAndPower
 from pv_app.domain.metering_point import MeteringPoint, SiteIcon
 from pv_app.storage.in_memory import InMemoryRepository
@@ -130,13 +130,8 @@ def test_database_from_before_charging_sessions_gets_them_and_keeps_its_data(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "old.sqlite3"
-    repo = SqliteRepository(path)
-    repo.add_metering_point(HOME)
-    repo.close()
-    old = sqlite3.connect(path)
-    with old:
-        old.execute("DROP TABLE charging_session")
-        old.execute("PRAGMA user_version = 8")
+    old = OldDatabase(path, version=8)
+    old.add_metering_point(HOME)
     old.close()
 
     repo = SqliteRepository(path)

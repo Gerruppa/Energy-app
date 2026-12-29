@@ -34,6 +34,22 @@
         "--no-browser"
       ],
       "port": 8503
+    },
+    {
+      "name": "demo-references",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "-m",
+        "pv_app",
+        "--data-dir",
+        "demo-data-references",
+        "--port",
+        "8504",
+        "--no-browser"
+      ],
+      "port": 8504
     }
   ]
 }

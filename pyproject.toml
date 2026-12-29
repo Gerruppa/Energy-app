@@ -13,6 +13,7 @@ dependencies = [
 dev = [
     "mypy>=1.13",
     "pytest>=8.3",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.8",
     "websockets>=17",
 ]
@@ -28,7 +29,7 @@ packages = ["src/pv_app"]
 testpaths = ["tests"]
 addopts = "-ra -m 'not real_pdfs'"
 markers = [
-    "real_pdfs: czyta prawdziwe Faktury z References/ (ok. 30 s); uruchom: uv run pytest -m real_pdfs",
+    "real_pdfs: czyta prawdziwe Faktury z References/; uruchom: uv run pytest -m real_pdfs",
 ]
 
 [tool.ruff]

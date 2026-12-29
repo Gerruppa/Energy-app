@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from old_database import OldDatabase
 from pv_app.domain.daily_total import DailyTotal
 from pv_app.domain.debit_note import DebitNote
 from pv_app.domain.hourly_profile import HourlyReading
@@ -384,23 +385,18 @@ def test_source_files_saved_before_they_knew_their_metering_point_get_it_on_migr
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "old.sqlite3"
-    repo = SqliteRepository(path)
     invoice = fixture_invoice("new_layout_net_metering_monthly")
-    repo.add_invoice(invoice)
-    repo.add_hourly_readings([hour(1, 1, "0.1")])
-    repo.close()
-    old = sqlite3.connect(path)
-    with old:
-        old.execute("ALTER TABLE source_file DROP COLUMN ppe_number")
-        old.execute("DROP TABLE daily_total")
-        old.execute("DROP TABLE folder_import")
-        old.execute("DROP TABLE charging_session")
-        old.execute("PRAGMA user_version = 5")
-        for number, sha in ((invoice.number, "ab"), ("01.10.2025 – 31.10.2025", "cd")):
-            old.execute(
-                "INSERT INTO source_file VALUES (?, ?, ?, ?)",
-                (sha * 32, f"{sha}.pdf", f"{sha}-{sha}.pdf", number),
-            )
+    old = OldDatabase(path, version=5)
+    old.add_invoice(invoice)
+    old.connection.execute(
+        "INSERT INTO hourly_reading VALUES (?, '2025-10-01T01:00:00', 0, '0.1', '0', '0.1', '0')",
+        (HOME.ppe_number,),
+    )
+    for number, sha in ((invoice.number, "ab"), ("01.10.2025 – 31.10.2025", "cd")):
+        old.connection.execute(
+            "INSERT INTO source_file VALUES (?, ?, ?, ?)",
+            (sha * 32, f"{sha}.pdf", f"{sha}-{sha}.pdf", number),
+        )
     old.close()
 
     repo = SqliteRepository(path)
@@ -592,15 +588,9 @@ def test_database_from_before_folder_imports_gets_them_and_keeps_its_documents(
 ) -> None:
     path = tmp_path / "old.sqlite3"
     invoice = fixture_invoice("new_layout_net_metering_monthly")
-    repo = SqliteRepository(path)
-    repo.add_metering_point(HOME)
-    repo.add_invoice(invoice)
-    repo.close()
-    old = sqlite3.connect(path)
-    with old:
-        old.execute("DROP TABLE folder_import")
-        old.execute("DROP TABLE charging_session")
-        old.execute("PRAGMA user_version = 7")
+    old = OldDatabase(path, version=7)
+    old.add_metering_point(HOME)
+    old.add_invoice(invoice)
     old.close()
 
     repo = SqliteRepository(path)

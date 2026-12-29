@@ -18,7 +18,7 @@ from pv_app.storage.repository import (
     SourceFile,
 )
 
-_MIGRATIONS = (
+MIGRATIONS = (
     """
     CREATE TABLE IF NOT EXISTS metering_point (
         ppe_number TEXT PRIMARY KEY,
@@ -155,7 +155,7 @@ class SqliteRepository:
 
     def _migrate(self) -> None:
         (version,) = self._connection.execute("PRAGMA user_version").fetchone()
-        for number, script in enumerate(_MIGRATIONS[version:], version + 1):
+        for number, script in enumerate(MIGRATIONS[version:], version + 1):
             with self._connection:
                 self._connection.executescript(script)
                 self._connection.execute(f"PRAGMA user_version = {number}")
