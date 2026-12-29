@@ -34,7 +34,7 @@ def _layout(figure: go.Figure, height: int) -> go.Figure:
 
 def store_figure(view: EnergyStoreView) -> go.Figure:
     """Stan z Faktur (pełne kropki: na koniec, puste: na start), Wygaśnięcia między
-    Fakturami i porcje, które jeszcze wygasną (szacunek)."""
+    Fakturami i porcje w dniu, do którego są ważne (szacunek)."""
     figure = go.Figure()
     invoices = [m for m in view.history if m.kind is MovementKind.INVOICE]
     for movement in invoices:
@@ -114,7 +114,7 @@ def store_figure(view: EnergyStoreView) -> go.Figure:
                 y=[float(p.remaining_kwh) for p in upcoming],
                 marker={"color": CRITICAL, "opacity": 0.5},
                 width=12 * 24 * 3600 * 1000,
-                name="porcje, które wygasną (szacunek)",
+                name="porcje w dniu, do którego są ważne (szacunek)",
                 hovertext=[_portion_hover(p) for p in upcoming],
                 hoverinfo="text",
             )

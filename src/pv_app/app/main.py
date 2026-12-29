@@ -37,6 +37,7 @@ from pv_app.features.base import FeatureContext, invoice_extent, view_extent
 from pv_app.features.invoice_view.page import render_invoice_page
 from pv_app.features.navigation import (
     METERING_POINT_QUERY_KEY,
+    close_invoice,
     forget_view,
     open_year_summary,
     requested_invoice,
@@ -77,7 +78,13 @@ def _check_import_folder() -> None:
     message = folder_message(summary) if summary is not None else None
     if summary is None or message is None:
         if st.session_state.get(CHECK_IMPORT_FOLDER):
-            st.info("W Folderze do importu nie ma nowych plików.")
+            waiting = waiting_exports(repository, import_folder)
+            st.info(
+                "W Folderze do importu nie ma nic nowego poza plikami, o które aplikacja pyta "
+                "niżej."
+                if waiting or _left_in_import_folder().new_metering_points
+                else "W Folderze do importu nie ma nowych plików."
+            )
     elif summary.rejected:
         st.warning(message)
     else:
@@ -195,6 +202,7 @@ try:
         )
         if st.sidebar.button("Dane", help="Oś czasu Faktur, usuwanie Faktur, przebudowa bazy"):
             close_settings_page()
+            close_invoice()
             st.session_state[DATA_PAGE] = True
             st.rerun()
         if st.sidebar.button(
@@ -227,12 +235,13 @@ try:
         if st.session_state.get(SETTINGS_PAGE):
             render_home_button()
             render_settings_page(repository, archive, point)
+        elif (invoice_number := requested_invoice()) is not None:
+            # Przed „Danymi”: Faktura otwarta z tej strony ją zasłania, a „Wróć” do niej wraca.
+            render_home_button()
+            render_invoice_page(context, archive, invoice_number)
         elif st.session_state.get(DATA_PAGE):
             render_home_button()
             render_data_page(context, archive)
-        elif (invoice_number := requested_invoice()) is not None:
-            render_home_button()
-            render_invoice_page(context, archive, invoice_number)
         elif (summary_year := requested_year_summary()) is not None:
             render_home_button()
             render_year_summary_page(context, summary_year)

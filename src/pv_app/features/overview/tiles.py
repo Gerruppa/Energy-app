@@ -39,6 +39,34 @@ class InvoiceStatus:
     """Do kiedy zwykle przychodzi Faktura za ``expected_period``."""
 
 
+class CoveredBy(StrEnum):
+    """Z czego pokryto Fakturę bez dopłaty; tekst po „pokryta z”."""
+
+    FORECASTS = "zapłaconych wcześniej Prognoz"
+    OVERPAYMENT = "nadpłaty"
+    PAYMENTS = "wcześniejszych wpłat"
+
+
+def covered_by(invoice: Invoice) -> tuple[CoveredBy, ...]:
+    """Z czego pokryto Fakturę, po której nie ma nic do zapłaty; pusta krotka, gdy jest co
+    dopłacić, Faktura tego nie mówi albo jest korygująca (jej „do zapłaty” to tylko różnica).
+
+    „Wpłaty dodatkowe” na Fakturze z Saldem to potrącenie z nadpłaty na koncie. Bez Salda
+    (stary układ albo Faktura bez zdania o koncie) nie wiadomo, czy była to nadpłata, więc
+    zostają „wcześniejsze wpłaty”."""
+    summary = invoice.summary
+    if invoice.correction is not None or invoice.amount_due > 0:
+        return ()
+    sources = []
+    if summary.previous_forecast is not None and summary.previous_forecast.gross < 0:
+        sources.append(CoveredBy.FORECASTS)
+    if summary.additional_payments:
+        sources.append(
+            CoveredBy.PAYMENTS if summary.account_balance is None else CoveredBy.OVERPAYMENT
+        )
+    return tuple(sources)
+
+
 def _settled(invoices: list[Invoice]) -> list[Invoice]:
     """Faktury do obliczeń (bez zastąpionych), od najwcześniej kończącego się okresu."""
     superseded = superseded_invoices(invoices)
@@ -237,6 +265,8 @@ class NextPayment:
     overpayment_used: Decimal
     """Ile z Prognozy pokrywa nadpłata."""
     source: Source
+    covered_by: tuple[CoveredBy, ...] = ()
+    """Z czego pokryto ostatnią Fakturę; tylko bez harmonogramu Prognoz."""
 
     @property
     def nothing_to_pay(self) -> bool:
@@ -270,6 +300,7 @@ def next_payment(repository: Repository, ppe_number: str, today: date) -> NextPa
         forecast_number=None,
         overpayment_used=Decimal(0),
         source=last.summary.source,
+        covered_by=covered_by(last),
     )
 
 
@@ -285,8 +316,8 @@ class LastInvoice:
     basis: SettlementBasis
     imported_kwh: Decimal
     exported_kwh: Decimal | None
-    amount_due: Decimal
-    """Do zapłaty po tej Fakturze; zero albo mniej = pokryta z nadpłaty."""
+    covered_by: tuple[CoveredBy, ...]
+    """Z czego pokryto Fakturę, gdy nie ma nic do zapłaty."""
     cost_source: Source
     """Strona z Wynikiem rozliczenia."""
     energy_source: Source
@@ -313,7 +344,7 @@ def last_invoice(repository: Repository, filters: Filters) -> LastInvoice | None
         basis=invoice.settlement_basis,
         imported_kwh=invoice.imported_kwh,
         exported_kwh=invoice.exported_kwh,
-        amount_due=invoice.amount_due,
+        covered_by=covered_by(invoice) if costs.period_cost(invoice) > 0 else (),
         cost_source=invoice.summary.source,
         energy_source=invoice.energy_source,
     )

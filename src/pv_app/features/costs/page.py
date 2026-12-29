@@ -10,6 +10,7 @@ from pv_app.domain.view_period import ViewPeriodKind, month_label
 from pv_app.features import formatting as fmt
 from pv_app.features.balance import balance_history
 from pv_app.features.base import FeatureContext
+from pv_app.features.clickable_rows import ROW_CLICK, take_clicked_row
 from pv_app.features.costs.analysis import (
     CostSummary,
     DebitNoteListRow,
@@ -32,8 +33,12 @@ PERIOD_COST_HELP = (
 )
 AVERAGE_PRICE_HELP = (
     "Koszt okresu podzielony przez prąd pobrany z sieci w tym okresie. To nie cena z Faktury: "
-    "Tauron pomija w niej kWh pokryte z Magazynu energii, a tu liczy się wszystko, co "
-    "zapłaciliście, także opłaty stałe."
+    "Tauron pomija w niej kWh pokryte z Magazynu energii, a tu liczy się cały Koszt okresu, "
+    "także opłaty stałe."
+)
+AVERAGE_PRICE_HELP_NO_PV = (
+    "Koszt okresu podzielony przez prąd pobrany z sieci w tym okresie. To nie cena z Faktury: "
+    "tu liczy się cały Koszt okresu, także opłaty stałe."
 )
 APPROXIMATE_HELP = (
     "≈ oznacza liczby wyliczone z Faktury za dłuższy okres: kWh i Składniki zmienne "
@@ -115,7 +120,9 @@ def _render_summary(context: FeatureContext, summary: CostSummary) -> None:
         _approx(current) + _price(current.average_price),
         delta=_change(current.average_price, earlier.average_price if earlier else None),
         delta_color="inverse",
-        help=AVERAGE_PRICE_HELP,
+        help=AVERAGE_PRICE_HELP
+        if context.metering_point.net_metering
+        else AVERAGE_PRICE_HELP_NO_PV,
     )
     if earlier is not None:
         earlier_column.metric(
@@ -289,7 +296,7 @@ def _render_invoices(context: FeatureContext) -> None:
             hide_index=True,
             key=INVOICE_LIST_KEY,
             on_select=partial(_open_selected, [row.number for row in rows]),
-            selection_mode="single-row",
+            selection_mode=ROW_CLICK,
         )
         st.caption(
             "Kliknij wiersz, żeby otworzyć Fakturę po ludzku (z wydrukiem). "
@@ -313,11 +320,10 @@ INVOICE_LIST_KEY = "invoice_list"
 
 
 def _open_selected(numbers: list[str]) -> None:
-    """Otwiera zaznaczoną Fakturę i czyści zaznaczenie, żeby po powrocie lista była zwykła."""
-    selected = st.session_state[INVOICE_LIST_KEY].selection.rows
-    del st.session_state[INVOICE_LIST_KEY]
-    if selected:
-        open_invoice(numbers[selected[0]])
+    """Otwiera Fakturę z klikniętego wiersza."""
+    row = take_clicked_row(INVOICE_LIST_KEY)
+    if row is not None:
+        open_invoice(numbers[row])
 
 
 def _invoice_entry(row: InvoiceListRow, point: MeteringPoint) -> dict[str, object]:

@@ -20,13 +20,17 @@ Zaległe dane z eLicznika liczy `features/elicznik_status.py` (wspólne dla Prze
 
 Podpowiedzi wspólne dla kilku widoków (np. „Magazyn energii to nie bateria…”, opisy Grup kosztów) są w `features/terms.py`.
 
+### Klikane wiersze (`features/clickable_rows.py`)
+
+Tabela, której wiersz coś otwiera, ma `selection_mode=ROW_CLICK`, a jej `on_select` bierze numer wiersza z `take_clicked_row(klucz)`: działa kliknięcie w dowolną komórkę, a zaznaczenie znika.
+
 ## Zakładki
 
 ### Przegląd (`features/overview/`)
 
 Przegląd (`features/overview/`) pokazuje wykres energii i rok do roku.
 
-Górną część Przeglądu liczy `overview/tiles.py`: `invoice_status(repository, ppe, dziś)` (aktualne / Brakująca Faktura: koniec oczekiwanego okresu — miesiąc albo koniec harmonogramu Prognoz — plus 14 dni / odczyt szacunkowy), `next_payment(repository, ppe, dziś)` (pierwsza Prognoza z terminem od dziś, bez harmonogramu „do zapłaty” z Faktury) oraz ze stanem na koniec Okresu widoku `balance` (Saldo z Faktury plus Noty wystawione po niej), `overpayment_signal(repository, filters, dziś)` (Rosnąca nadpłata przy harmonogramie Prognoz z wpłatami od dziś; na ile miesięcy wystarczy przy średnim Koszcie okresu z 12 miesięcy z `History`) i `last_invoice`; „dziś” podaje wywołujący, więc testy go ustalają. Strony i zakładki biorą je z `FeatureContext.today`, nigdy z `date.today()`. `overview/top.py` rysuje je w HTML (`st.html`, podpowiedzi „?” jako `<details>`, kolory dziedziczone z motywu). `forecast_chart` w `overview/analysis.py` daje Prognozy z najnowszego harmonogramu jako linie obok Faktur; Prognozy nie wchodzą do żadnych sum.
+Górną część Przeglądu liczy `overview/tiles.py`: `invoice_status(repository, ppe, dziś)` (aktualne / Brakująca Faktura: koniec oczekiwanego okresu — miesiąc albo koniec harmonogramu Prognoz — plus 14 dni / odczyt szacunkowy), `next_payment(repository, ppe, dziś)` (pierwsza Prognoza z terminem od dziś, bez harmonogramu „do zapłaty” z Faktury), `covered_by(Faktura)` (z czego pokryto Fakturę bez dopłaty: Prognozy, nadpłata, wcześniejsze wpłaty) oraz ze stanem na koniec Okresu widoku `balance` (Saldo z Faktury plus Noty wystawione po niej), `overpayment_signal(repository, filters, dziś)` (Rosnąca nadpłata przy harmonogramie Prognoz z wpłatami od dziś; na ile miesięcy wystarczy przy średnim Koszcie okresu z 12 miesięcy z `History`) i `last_invoice`; „dziś” podaje wywołujący, więc testy go ustalają. Strony i zakładki biorą je z `FeatureContext.today`, nigdy z `date.today()`. `overview/top.py` rysuje je w HTML (`st.html`, podpowiedzi „?” jako `<details>`, kolory dziedziczone z motywu). `forecast_chart` w `overview/analysis.py` daje Prognozy z najnowszego harmonogramu jako linie obok Faktur; Prognozy nie wchodzą do żadnych sum.
 
 ### Koszty i Faktury (`features/costs/`)
 
@@ -34,7 +38,7 @@ Koszty i Faktury (`features/costs/`): `cost_summary` (Koszt okresu, Cena średni
 
 ### Magazyn energii (`features/energy_store/`, `features/store_expiry.py`)
 
-Magazyn energii (`features/energy_store/`, tylko PPE z net-meteringiem) pokazuje `EnergyStore` w Okresie widoku; kafelek Magazynu energii w Przeglądzie bierze stan z `EnergyStore.state_on`, bez importu tej zakładki. Obie strony pokazują też Wygaśnięcie w przeliczeniu na dni poboru z `features/store_expiry.py` (wspólne, jak `balance.py`): `expiry_outlook(repository, ppe, stan)` szacuje pobór do Wygaśnięcia każdej porcji wygasającej wkrótce (ten sam miesiąc rok wcześniej z `History`, inaczej średnia dzienna z Faktur z ostatnich 12 miesięcy) i ile z niej wygaśnie; `outlook_line` i `outlook_help` dają zdanie i podpowiedź „?”, a `daily_imported(repository, ppe, dzień stanu, miesiąc)` ten sam szacunek poboru na dzień (Podsumowanie roku przelicza nim Wygaśnięcia roku na dni).
+Magazyn energii (`features/energy_store/`, tylko PPE z net-meteringiem) pokazuje `EnergyStore` w Okresie widoku; kafelek Magazynu energii w Przeglądzie bierze stan z `EnergyStore.state_on`, bez importu tej zakładki. Obie strony pokazują też Wygaśnięcie w przeliczeniu na dni poboru z `features/store_expiry.py` (wspólne, jak `balance.py`): `expiry_outlook(repository, ppe, stan)` szacuje pobór do Wygaśnięcia każdej porcji wygasającej wkrótce (ten sam miesiąc rok wcześniej z `History`, inaczej średnia dzienna z Faktur z ostatnich 12 miesięcy) i ile z niej wygaśnie; `lost_kwh` sumuje to dla kafelka „Wygaśnie do …”, `validity` wybiera słowa przed datą porcji („wygaśnie” tylko, gdy przepadnie cała, inaczej „ważne do”), `outlook_line` i `outlook_help` dają zdanie i podpowiedź „?”, a `daily_imported(repository, ppe, dzień stanu, miesiąc)` ten sam szacunek poboru na dzień (Podsumowanie roku przelicza nim Wygaśnięcia roku na dni).
 
 ### Dzień po dniu (`features/day_by_day/`)
 

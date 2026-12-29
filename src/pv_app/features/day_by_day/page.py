@@ -7,7 +7,7 @@ import streamlit as st
 
 from pv_app.domain.metering_point import MeteringPoint
 from pv_app.features import formatting as fmt
-from pv_app.features.base import FeatureContext
+from pv_app.features.base import FeatureContext, elicznik_extent
 from pv_app.features.day_by_day.analysis import Day, DayByDay, day_by_day
 from pv_app.features.day_by_day.chart import (
     EXPORTED,
@@ -48,10 +48,7 @@ class DayByDayFeature:
         reminded = _render_reminder(context)
         if view is None or not view.days:
             if not reminded:
-                st.info(
-                    f"Brak danych z eLicznika za {label}. Wgraj nowszy eksport z eLicznika "
-                    "na stronie „Wgraj pliki”."
-                )
+                st.info(_no_data_text(context))
             return
         shown = series(context.metering_point.net_metering)
         selected = _render_days(view, shown, label)
@@ -59,6 +56,19 @@ class DayByDayFeature:
         if day is not None:
             _render_day(day, shown)
         _render_typical_day(view, shown, label)
+
+
+def _no_data_text(context: FeatureContext) -> str:
+    """Okres widoku bez danych: przed ich początkiem albo po ich końcu."""
+    text = f"Brak danych z eLicznika za {context.view_period.label}"
+    extent = elicznik_extent(context.repository, context.metering_point.ppe_number)
+    dates = context.view_period.dates
+    if extent is not None and dates is not None and dates.end < extent.start:
+        return (
+            f"{text}: zaczynają się {fmt.day(extent.start)}. Żeby zobaczyć wcześniejsze dni, "
+            "wgraj Eksport eLicznika za ten okres na stronie „Wgraj pliki”."
+        )
+    return f"{text}. Wgraj nowszy Eksport eLicznika na stronie „Wgraj pliki”."
 
 
 def _render_reminder(context: FeatureContext) -> bool:
@@ -143,7 +153,7 @@ def _render_typical_day(view: DayByDay, shown: Sequence[Series], label: str) -> 
     if not view.typical_day:
         st.info(
             "Typowa doba potrzebuje godzin, a w tym okresie są tylko Sumy dzienne. Wgraj "
-            "godzinowy eksport z eLicznika, żeby ją zobaczyć."
+            "godzinowy Eksport eLicznika, żeby ją zobaczyć."
         )
         return
     st.plotly_chart(

@@ -9,10 +9,10 @@ import streamlit as st
 
 _REPLACED = {
     '[data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"] p': (
-        "Wybierz pliki"
+        "Wybierz z dysku"
     ),
     '[data-testid="stFileUploaderDropzoneInstructions"] span': (
-        "albo przeciągnij je tutaj (do 200 MB na plik)"
+        "albo przeciągnij tutaj (do 200 MB na plik)"
     ),
     '[data-testid="InputInstructions"] span': "Naciśnij Enter, aby zatwierdzić",
 }

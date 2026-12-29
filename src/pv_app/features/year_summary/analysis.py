@@ -48,6 +48,7 @@ from pv_app.features.store_expiry import (
     daily_imported,
     days_text,
     expiry_outlook,
+    lost_kwh,
 )
 from pv_app.storage.repository import Repository
 
@@ -155,7 +156,7 @@ class StoreYear:
 
     @property
     def outlook_lost_kwh(self) -> Decimal:
-        return sum((o.lost_kwh for o in self.outlook if not o.used), Decimal(0))
+        return lost_kwh(self.outlook)
 
     @property
     def outlook_sentence(self) -> str:

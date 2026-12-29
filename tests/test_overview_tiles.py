@@ -5,6 +5,8 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from factories import HOME, forecast, invoice_for
 from pv_app.domain.debit_note import DebitNote, DebitNoteItem
 from pv_app.domain.invoice import (
@@ -21,12 +23,14 @@ from pv_app.domain.invoice import (
 from pv_app.domain.view_period import ViewPeriod
 from pv_app.features.base import Filters
 from pv_app.features.overview.tiles import (
+    CoveredBy,
     StatusKind,
     balance,
     invoice_status,
     last_invoice,
     next_payment,
 )
+from pv_app.features.overview.top import covered_text
 from pv_app.storage.in_memory import InMemoryRepository
 
 OCTOBER_2026 = DateRange(date(2026, 10, 1), date(2026, 10, 31))
@@ -317,3 +321,47 @@ def test_after_a_correcting_invoice_next_payment_follows_the_corrected_schedule(
 
     assert payment is not None
     assert (payment.forecast_number, payment.due_date) == ("P/26/1", date(2026, 9, 15))
+
+
+@pytest.mark.parametrize(
+    ("forecast_gross", "payments", "balance", "due", "expected"),
+    [
+        ("-90.00", None, None, "-10.00", (CoveredBy.FORECASTS,)),
+        (None, "80.00", "50.00", "0.00", (CoveredBy.OVERPAYMENT,)),
+        (None, "80.00", None, "0.00", (CoveredBy.PAYMENTS,)),
+        ("-30.00", "50.00", "20.00", "0.00", (CoveredBy.FORECASTS, CoveredBy.OVERPAYMENT)),
+        ("-30.00", None, None, "50.00", ()),
+    ],
+)
+def test_last_invoice_says_what_covered_it(
+    forecast_gross: str | None,
+    payments: str | None,
+    balance: str | None,
+    due: str,
+    expected: tuple[CoveredBy, ...],
+) -> None:
+    invoice = invoice_for(OCTOBER_2026, "150", "300", number="M/10/26", fixed_gross="80.00")
+    invoice = replace(
+        invoice,
+        summary=replace(
+            invoice.summary,
+            previous_forecast=Amount(None, None, Decimal(forecast_gross))
+            if forecast_gross is not None
+            else None,
+            additional_payments=Decimal(payments) if payments is not None else None,
+            account_balance=Decimal(balance) if balance is not None else None,
+            amount_due=Decimal(due),
+        ),
+    )
+
+    tile = last_invoice(repository_with(invoice), view("2026-10"))
+
+    assert tile is not None
+    assert tile.covered_by == expected
+
+
+def test_covered_text_joins_the_sources() -> None:
+    assert covered_text((CoveredBy.OVERPAYMENT,)) == "pokryta z nadpłaty"
+    assert covered_text((CoveredBy.FORECASTS, CoveredBy.OVERPAYMENT)) == (
+        "pokryta z zapłaconych wcześniej Prognoz i z nadpłaty"
+    )

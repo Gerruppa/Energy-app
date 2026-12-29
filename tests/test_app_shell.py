@@ -546,6 +546,66 @@ def test_data_page_from_sidebar_shows_timeline_and_invoice_list(app: AppTest) ->
     assert "Dane z eLicznika a Faktury" not in [h.value for h in app.subheader]
 
 
+def test_back_from_invoice_opened_on_data_page_returns_to_data_page(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.run()
+    next(b for b in app.sidebar.button if b.label == "Dane").click().run()
+    number = str(app.dataframe[0].value["Dokument"][0]).removeprefix("Faktura rozliczeniowa ")
+    # Jak kliknięcie Faktury na stronie „Dane”: strona zostaje otwarta pod Fakturą.
+    app.query_params["faktura"] = number
+    app.run()
+    assert number in app.title[0].value
+
+    next(b for b in app.button if b.label == "Wróć").click().run()
+
+    assert app.title[0].value.startswith("Dane")
+    app.query_params["faktura"] = number
+    app.run()
+    next(b for b in app.button if b.label == "Pokaż ten okres w Przeglądzie").click().run()
+    assert app.tabs
+
+
+def test_overview_link_of_invoice_opened_from_year_summary_and_data_page(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["podsumowanie"] = "2026"
+    app.run()
+    next(b for b in app.sidebar.button if b.label == "Dane").click().run()
+    number = str(app.dataframe[0].value["Dokument"][0]).removeprefix("Faktura rozliczeniowa ")
+    app.query_params["faktura"] = number
+    app.run()
+
+    next(b for b in app.button if b.label == "Pokaż ten okres w Przeglądzie").click().run()
+
+    assert app.tabs
+    assert "podsumowanie" not in app.query_params
+
+
+def test_data_page_button_leaves_an_open_invoice(app: AppTest) -> None:
+    _home_with_invoices_of_2026()
+    app.query_params["faktura"] = "T/NIE/MA"
+    app.run()
+
+    next(b for b in app.sidebar.button if b.label == "Dane").click().run()
+
+    assert app.title[0].value.startswith("Dane")
+    assert "faktura" not in app.query_params
+
+
+def test_day_by_day_before_first_day_of_data_asks_for_an_older_export(app: AppTest) -> None:
+    repo = SqliteRepository(database_path())
+    repo.add_metering_point(HOME)
+    repo.add_hourly_readings(days(date(2026, 10, 1), date(2026, 10, 20)))
+    repo.close()
+    app.query_params["okres"] = "2026-05"
+    app.query_params["zakladka"] = "dzien"
+
+    app.run()
+
+    texts = [i.value for i in app.info]
+    assert any("zaczynają się 01.10.2026" in t for t in texts)
+    assert not any("nowszy" in t for t in texts)
+
+
 def test_data_page_with_hourly_profile_compares_it_with_invoices(app: AppTest) -> None:
     invoice = import_document(
         RawDocument.from_json(FIXTURES / "new_layout_net_metering_monthly.json")
@@ -764,7 +824,7 @@ def test_overdue_elicznik_data_remind_about_a_new_export_in_overview_and_day_by_
     overview = app.tabs[0]
     reminder = [h.proto.body for h in overview.get("html") if "eLicznika" in h.proto.body]
     assert len(reminder) == 1 and "kończą się 01.11.2026" in reminder[0]
-    assert "eksport z eLicznika" in reminder[0]
+    assert "Eksport eLicznika" in reminder[0]
     assert any("kończą się 01.11.2026" in w.value for w in app.tabs[3].warning)
 
     app.button(key="elicznik_import").click().run()
@@ -887,6 +947,8 @@ def test_elicznik_export_waiting_in_import_folder_is_imported_on_import_page(
     assert not app.exception
     assert export.exists()
     assert "Eksport eLicznika" in app.warning[0].value
+    next(b for b in app.sidebar.button if b.label == "Sprawdź folder").click().run()
+    assert "poza plikami, o które aplikacja pyta" in app.info[0].value
     next(b for b in app.button if b.label == "Wybierz punkt poboru").click().run()
 
     assert app.title[0].value == "Wgraj pliki"

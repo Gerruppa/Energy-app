@@ -138,14 +138,14 @@ def _render_navigation(sheet: InvoiceSheet, archive: FileArchive) -> None:
         path = archive.path(source_file.archive_name) if source_file is not None else None
         if source_file is not None and path is not None and path.exists():
             columns[4].download_button(
-                "Otwórz oryginał PDF",
+                "Pobierz oryginał PDF",
                 data=path.read_bytes(),
                 file_name=source_file.file_name,
                 mime="application/pdf" if path.suffix.lower() == ".pdf" else None,
             )
         else:
             columns[4].button(
-                "Otwórz oryginał PDF",
+                "Pobierz oryginał PDF",
                 disabled=True,
                 help="Tej Faktury nie ma w archiwum wgranych plików.",
             )

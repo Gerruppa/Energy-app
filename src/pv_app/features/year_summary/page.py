@@ -47,9 +47,9 @@ SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 TERMS = {
     "imported": (
-        "Prąd wzięty z sieci w ciągu roku, zmierzony licznikiem i rozliczony na Fakturach. Część "
-        "z niego pokrył Magazyn energii (Opust)."
+        "Prąd wzięty z sieci w ciągu roku, zmierzony licznikiem i rozliczony na Fakturach."
     ),
+    "imported_from_store": " Część z niego pokrył Magazyn energii (Opust).",
     "exported": (
         "Prąd z paneli, którego dom w danej chwili nie zużył i który popłynął do sieci. "
         "To nie cała produkcja paneli, bo część zużywacie od razu."
@@ -150,7 +150,8 @@ def _render_tiles(summary: YearSummary) -> None:
             "Pobrane z sieci",
             mark + fmt.kwh(current.imported_kwh),
             imported_notes,
-            TERMS["imported"],
+            TERMS["imported"]
+            + (TERMS["imported_from_store"] if current.discount_kwh is not None else ""),
         )
     ]
     if current.exported_kwh is not None:

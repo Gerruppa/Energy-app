@@ -21,6 +21,7 @@ from pv_app.features.overview.analysis import StoreTile, store_tile
 from pv_app.features.overview.tiles import (
     COST_AVERAGE_MONTHS,
     Balance,
+    CoveredBy,
     InvoiceStatus,
     LastInvoice,
     NextPayment,
@@ -38,6 +39,8 @@ from pv_app.features.store_expiry import (
     lost_portions,
     outlook_help,
     outlook_line,
+    outlook_of,
+    validity,
 )
 from pv_app.features.terms import ESTIMATE_HELP, FORECAST_HELP, store_help
 
@@ -200,7 +203,7 @@ def lede(last: LastInvoice, context: FeatureContext) -> str:
     imported = f"<b>{fmt.kwh(last.imported_kwh)}</b>"
     if context.metering_point.net_metering and last.exported_kwh is not None:
         which = "ten miesiąc" if last.month is not None else "ten okres"
-        covered = ", pokryta z nadpłaty" if last.amount_due <= 0 < last.period_cost else ""
+        covered = f", {covered_text(last.covered_by)}" if last.covered_by else ""
         return (
             f"{when} panele oddały do sieci <b>{fmt.kwh(last.exported_kwh)}</b>, a z sieci "
             f"pobraliście {imported}. Faktura za {which}: {cost}{covered}."
@@ -210,6 +213,11 @@ def lede(last: LastInvoice, context: FeatureContext) -> str:
         average = last.period_cost / last.imported_kwh
         text += f", czyli średnio <b>{fmt.zl(average)}</b> za kWh"
     return text + "."
+
+
+def covered_text(covered_by: tuple[CoveredBy, ...]) -> str:
+    """„pokryta z nadpłaty”, „pokryta z zapłaconych wcześniej Prognoz i z nadpłaty”."""
+    return "pokryta " + " i ".join(f"z {c.value}" for c in covered_by)
 
 
 def _help(label: str, text: str) -> str:
@@ -296,7 +304,9 @@ def _payment_fact(payment: NextPayment | None) -> str:
         note = (
             f"Prognoza z terminem {fmt.day(payment.due_date)} pokryta z nadpłaty"
             if payment.due_date is not None
-            else "ostatnia Faktura pokryta z nadpłaty"
+            else f"ostatnia Faktura {covered_text(payment.covered_by)}"
+            if payment.covered_by
+            else "według ostatniej Faktury"
         )
         return _fact(label, PAYMENT_HELP, "Nic do zapłaty", f"{note}. {source}")
     if payment.due_date is not None:
@@ -324,12 +334,18 @@ def _number(kwh: Decimal) -> str:
     return fmt.kwh(kwh).removesuffix(" kWh")
 
 
-def _portion_label(portion: Portion, urgent: bool) -> str:
+def _portion_label(portion: Portion, outlook: tuple[ExpiryOutlook, ...]) -> str:
+    """Porcja w legendzie paska; ⚠, gdy coś z niej wygaśnie, a przy części także ile."""
     amount = f"<b>{fmt.kwh(portion.remaining_kwh)}</b>"
     if portion.expires_on is None:
         return f"{amount} sprzed pierwszej Faktury w aplikacji"
-    word = "⚠ wygaśnie" if urgent else "ważne do"
-    return f"{amount}&nbsp;{word} {fmt.day(portion.expires_on)}"
+    item = outlook_of(portion, outlook)
+    lost = item.lost_kwh if item is not None else Decimal(0)
+    mark = "⚠ " if lost > 0 else ""
+    text = f"{amount}&nbsp;{mark}{validity(portion, outlook)} {fmt.day(portion.expires_on)}"
+    if 0 < lost < portion.remaining_kwh:
+        text += f", ok. {fmt.kwh(lost)} wygaśnie"
+    return text
 
 
 def _expiry_list(outlook: tuple[ExpiryOutlook, ...]) -> str:
@@ -362,7 +378,7 @@ def _store_hero(tile: StoreTile) -> str:
         segments.append(f'<div class="{css}" style="flex:{portion.remaining_kwh};{style}"></div>')
         legend.append(
             f'<li class="{"urgent" if urgent else ""}"><i style="{style}"></i>'
-            f"{_portion_label(portion, urgent)}</li>"
+            f"{_portion_label(portion, tile.outlook)}</li>"
         )
     aria = ", ".join(
         f"{fmt.kwh(p.remaining_kwh)} ważne do {fmt.day(p.expires_on)}"
@@ -392,8 +408,8 @@ def _store_hero(tile: StoreTile) -> str:
   {_expiry_list(tile.outlook)}
   <details class="pv-what"><summary>Co to jest Magazyn energii?</summary>
     <p>{escape(store_help(movement.discount_coefficient))} Najpierw odbierana jest najstarsza
-    porcja. Czerwone, kreskowane: porcje, które wygasną w ciągu {EXPIRING_SOON_MONTHS} miesięcy,
-    zanim zdążycie je odebrać (szacunek).
+    porcja. Czerwone, kreskowane: porcje ważne najwyżej {EXPIRING_SOON_MONTHS} miesiące od dnia
+    stanu, których nie zdążycie odebrać w całości (szacunek).
     {escape(ESTIMATE_HELP)}</p>
   </details>
 </section>"""

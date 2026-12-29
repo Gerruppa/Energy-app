@@ -62,4 +62,4 @@ def reminder_text(status: ElicznikStatus) -> str:
         if end is not None
         else "Dane z eLicznika nie mają żadnej pełnej doby."
     )
-    return f"{where} Pobierz nowy eksport z eLicznika i wgraj go na stronie „Wgraj pliki”."
+    return f"{where} Pobierz nowy Eksport eLicznika i wgraj go na stronie „Wgraj pliki”."

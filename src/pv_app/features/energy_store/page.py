@@ -4,7 +4,6 @@ from functools import partial
 import streamlit as st
 
 from pv_app.domain.energy_store import (
-    EXPIRING_SOON_MONTHS,
     MovementKind,
     Portion,
     StoreMovement,
@@ -14,10 +13,18 @@ from pv_app.domain.invoice_checks import ENERGY_BALANCE_TOLERANCE_KWH
 from pv_app.domain.metering_point import MeteringPoint
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
+from pv_app.features.clickable_rows import ROW_CLICK, take_clicked_row
 from pv_app.features.energy_store.analysis import EnergyStoreView, energy_store_view
 from pv_app.features.energy_store.chart import portions_figure, store_figure
 from pv_app.features.navigation import open_invoice
-from pv_app.features.store_expiry import lost_portions, outlook_help, outlook_line
+from pv_app.features.store_expiry import (
+    ExpiryOutlook,
+    lost_kwh,
+    lost_portions,
+    outlook_help,
+    outlook_line,
+    validity,
+)
 from pv_app.features.terms import ESTIMATE_HELP, seller_share_help, store_help
 from pv_app.features.visibility import shows_energy_store
 from pv_app.storage.repository import Repository
@@ -52,7 +59,8 @@ class EnergyStoreFeature:
         st.caption(
             "Stan znamy tylko z Faktur: na początku i na koniec każdego okresu. Kropkowana linia "
             "między nimi oznacza, że przebieg w trakcie okresu jest nieznany. Czerwone słupki "
-            "to porcje, które wygasną, jeśli ich nie odbierzecie (szacunek)."
+            "pokazują, do kiedy ważna jest każda porcja; wygaśnie z niej tylko to, czego do tego "
+            "dnia nie odbierzecie (szacunek)."
         )
         _render_movements(view, context.view_period.label)
 
@@ -64,12 +72,10 @@ def _render_state(view: EnergyStoreView, state: StoreState) -> None:
     balance.caption(f"Stan na {fmt.day(state.as_of)}, {fmt.source(state.source)}")
     expiring.metric(
         f"Wygaśnie do {fmt.day(state.expiring_until)}",
-        fmt.kwh(state.expiring_kwh),
-        help=ESTIMATE_HELP,
+        fmt.kwh(lost_kwh(view.outlook)),
+        help="Ile kWh wygaśnie, zanim zdążycie je odebrać. " + ESTIMATE_HELP,
     )
-    expiring.caption(
-        f"szacunek: porcje, które wygasną w ciągu {EXPIRING_SOON_MONTHS} miesięcy od dnia stanu"
-    )
+    expiring.caption(expiring_caption(state))
     seller.metric(
         "Udział Sprzedawcy",
         fmt.kwh(view.seller_share_kwh),
@@ -80,23 +86,32 @@ def _render_state(view: EnergyStoreView, state: StoreState) -> None:
         st.plotly_chart(
             portions_figure(state, lost_portions(view.outlook)), config={"displayModeBar": False}
         )
-        st.caption(" · ".join(_portion_text(p, state) for p in state.portions) + " (szacunek)")
+        st.caption(
+            " · ".join(_portion_text(p, view.outlook) for p in state.portions) + " (szacunek)"
+        )
         for item in view.outlook:
             st.caption(f"{outlook_line(item)} (szacunek)", help=outlook_help(item))
     with st.expander("Co to jest Magazyn energii?"):
         st.write(f"{store_help(coefficient)} {ESTIMATE_HELP}")
 
 
-def _portion_text(portion: Portion, state: StoreState) -> str:
+def expiring_caption(state: StoreState) -> str:
+    """Podpis kafelka „Wygaśnie do …”: ile kWh ma termin do tego dnia, a ile termin nieznany."""
+    if state.expiring:
+        text = f"szacunek; porcje ważne najdalej do tego dnia: {fmt.kwh(state.expiring_kwh)}"
+    else:
+        text = "szacunek; żadna porcja o znanym terminie nie traci do tego dnia ważności"
+    undated = sum((p.remaining_kwh for p in state.portions if p.expires_on is None), Decimal(0))
+    if undated > 0:
+        text += f"; termin {fmt.kwh(undated)} sprzed pierwszej Faktury jest nieznany"
+    return text
+
+
+def _portion_text(portion: Portion, outlook: tuple[ExpiryOutlook, ...]) -> str:
     amount = fmt.kwh(portion.remaining_kwh)
     if portion.expires_on is None:
         return f"{amount} sprzed pierwszej Faktury"
-    expires = fmt.day(portion.expires_on)
-    if portion.expires_on < state.as_of:
-        return f"{amount} po terminie {expires}, wygaśnie przed następną Fakturą"
-    if portion.expires_on <= state.expiring_until:
-        return f"{amount} wygaśnie {expires}"
-    return f"{amount} ważne do {expires}"
+    return f"{amount} {validity(portion, outlook)} {fmt.day(portion.expires_on)}"
 
 
 def _render_movements(view: EnergyStoreView, period_label: str) -> None:
@@ -117,7 +132,7 @@ def _render_movements(view: EnergyStoreView, period_label: str) -> None:
         hide_index=True,
         key=MOVEMENTS_KEY,
         on_select=partial(_open_selected, [m.invoice_number for m in view.movements]),
-        selection_mode="single-row",
+        selection_mode=ROW_CLICK,
     )
     st.caption(
         "Kliknij wiersz, żeby otworzyć Fakturę po ludzku. Stany na początku i na koniec są "
@@ -160,8 +175,7 @@ def _movement_entry(movement: StoreMovement, rounding: bool) -> dict[str, object
 
 
 def _open_selected(numbers: list[str]) -> None:
-    """Otwiera Fakturę z zaznaczonego wiersza i czyści zaznaczenie."""
-    selected = st.session_state[MOVEMENTS_KEY].selection.rows
-    del st.session_state[MOVEMENTS_KEY]
-    if selected:
-        open_invoice(numbers[selected[0]])
+    """Otwiera Fakturę z klikniętego wiersza."""
+    row = take_clicked_row(MOVEMENTS_KEY)
+    if row is not None:
+        open_invoice(numbers[row])

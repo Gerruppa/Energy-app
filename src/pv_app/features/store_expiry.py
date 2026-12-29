@@ -68,6 +68,27 @@ def lost_portions(outlook: Iterable[ExpiryOutlook]) -> list[Portion]:
     return [o.portion for o in outlook if not o.used]
 
 
+def lost_kwh(outlook: Iterable[ExpiryOutlook]) -> Decimal:
+    """Ile razem wygaśnie z porcji wygasających wkrótce (szacunek)."""
+    return sum((o.lost_kwh for o in outlook), Decimal(0))
+
+
+def outlook_of(portion: Portion, outlook: Iterable[ExpiryOutlook]) -> ExpiryOutlook | None:
+    """Szacunek dla porcji; ``None``, gdy nie wygasa wkrótce albo jej data jest nieznana."""
+    return next((o for o in outlook if o.portion == portion), None)
+
+
+def validity(portion: Portion, outlook: Iterable[ExpiryOutlook]) -> str:
+    """Słowa przed datą Wygaśnięcia porcji: „wygaśnie” tylko, gdy przepadnie cała; przy części
+    i przy porcji, którą dom odbierze, „ważne do”."""
+    item = outlook_of(portion, outlook)
+    if item is None:
+        return "ważne do"
+    if item.overdue:
+        return "po terminie"
+    return "wygaśnie" if item.lost_kwh == portion.remaining_kwh else "ważne do"
+
+
 class _ImportedHistory:
     def __init__(self, history: History, as_of: date) -> None:
         self._history = history
@@ -175,19 +196,13 @@ def outlook_text(outlook: ExpiryOutlook) -> str:
 
 def outlook_line(outlook: ExpiryOutlook) -> str:
     """„⚠ 20 kWh wygaśnie 31.12.2025: …” z ``outlook_text``; ✓ przy porcji, którą dom
-    odbierze. „Wygaśnie” tylko przy całej porcji; przy części „ważne do”, bo ile wygaśnie,
-    mówi zdanie."""
+    odbierze. Słowa przed datą: ``validity``."""
     portion = outlook.portion
     assert portion.expires_on is not None
     mark = "✓" if outlook.used else "⚠"
-    if outlook.overdue:
-        when = "po terminie"
-    elif outlook.lost_kwh == portion.remaining_kwh:
-        when = "wygaśnie"
-    else:
-        when = "ważne do"
     return (
-        f"{mark} {fmt.kwh(portion.remaining_kwh)} {when} {fmt.day(portion.expires_on)}: "
+        f"{mark} {fmt.kwh(portion.remaining_kwh)} {validity(portion, [outlook])} "
+        f"{fmt.day(portion.expires_on)}: "
         f"{outlook_text(outlook)}"
     )
 

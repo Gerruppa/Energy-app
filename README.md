@@ -143,7 +143,7 @@ Zakładki pojawiają się zależnie od danych punktu poboru.
 
 ### Widok Faktury („Faktura po ludzku”)
 
-Otwiera się z listy Faktur, z Przeglądu i z osi czasu na stronie „Dane”. Pokazuje nagłówek, odczyty liczników, rozliczenie OZE (Magazyn energii), 5 Grup kosztów z rozwijaną pełną listą Pozycji faktury, rozliczenie (Saldo, do zapłaty / do zwrotu), harmonogram Prognoz, ten sam okres rok wcześniej i przycisk **Otwórz oryginał PDF**. Strzałki przechodzą do poprzedniej i następnej Faktury.
+Otwiera się z listy Faktur, z Przeglądu i z osi czasu na stronie „Dane”. Pokazuje nagłówek, odczyty liczników, rozliczenie OZE (Magazyn energii), 5 Grup kosztów z rozwijaną pełną listą Pozycji faktury, rozliczenie (Saldo, do zapłaty / do zwrotu), harmonogram Prognoz, ten sam okres rok wcześniej i przycisk **Pobierz oryginał PDF**. Strzałki przechodzą do poprzedniej i następnej Faktury.
 
 **Druk:** `Ctrl+P` w przeglądarce drukuje Fakturę na 1 stronie A4, bez przycisków i nawigacji (pełna lista Pozycji faktury, jeśli rozwinięta, na 2. stronie). „Zapisz jako PDF” daje plik do archiwum.
 

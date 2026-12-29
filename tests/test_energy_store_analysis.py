@@ -9,8 +9,10 @@ from pv_app.domain.invoice import DateRange, Invoice, Source
 from pv_app.domain.view_period import ViewPeriod
 from pv_app.features.base import Filters
 from pv_app.features.energy_store.analysis import energy_store_view
+from pv_app.features.energy_store.page import expiring_caption
 from pv_app.features.overview.analysis import store_tile
-from pv_app.features.store_expiry import outlook_help, outlook_line
+from pv_app.features.overview.top import _portion_label
+from pv_app.features.store_expiry import lost_kwh, outlook_help, outlook_line, validity
 from pv_app.storage.in_memory import InMemoryRepository
 
 DECEMBER_2024 = DateRange(date(2024, 12, 1), date(2024, 12, 31))
@@ -168,6 +170,12 @@ def test_portions_expiring_in_one_window_share_the_import_oldest_first() -> None
     assert outlook_line(result.outlook[0]).startswith(
         "⚠ 30 kWh ważne do 31.10.2025: zdążycie odebrać część, a ok. 10 kWh wygaśnie"
     )
+    first = result.outlook[0].portion
+    assert validity(first, result.outlook) == "ważne do"
+    assert _portion_label(first, result.outlook) == (
+        "<b>30 kWh</b>&nbsp;⚠ ważne do 31.10.2025, ok. 10 kWh wygaśnie"
+    )
+    assert lost_kwh(result.outlook) == Decimal("20")
 
 
 def test_portion_past_its_expiry_date_on_the_state_day_expires_before_the_next_invoice() -> None:
@@ -186,4 +194,17 @@ def test_portion_past_its_expiry_date_on_the_state_day_expires_before_the_next_i
     assert outlook.overdue and outlook.lost_kwh == Decimal("20")
     assert outlook_line(outlook).startswith(
         "⚠ 20 kWh po terminie 31.12.2025: wygaśnie przed następną Fakturą"
+    )
+
+
+def test_expiring_caption_admits_unknown_expiry_of_energy_from_before_first_invoice() -> None:
+    # Pierwsza Faktura zaczyna od 40 kWh, których daty Wygaśnięcia aplikacja nie zna.
+    repository = repository_with(store_invoice(SEPTEMBER_2024, "40", "30", "70", number="F/9/24"))
+
+    result = energy_store_view(repository, view("2024-09"))
+
+    assert result is not None and result.state is not None
+    assert expiring_caption(result.state) == (
+        "szacunek; żadna porcja o znanym terminie nie traci do tego dnia ważności; "
+        "termin 40 kWh sprzed pierwszej Faktury jest nieznany"
     )

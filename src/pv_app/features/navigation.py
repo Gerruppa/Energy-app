@@ -21,6 +21,11 @@ IMPORTING = "importing"
 """Klucz ``st.session_state``: strona importu jest otwarta."""
 
 
+DATA_PAGE = "data_page"
+"""Klucz ``st.session_state``: strona „Dane” jest otwarta. Faktura otwarta z niej ją zasłania,
+więc „Wróć” wraca do „Danych”."""
+
+
 def requested_tab() -> str | None:
     """Identyfikator zakładki z adresu strony (``Feature.id``); bez niego Przegląd."""
     return st.query_params.get(TAB_QUERY_KEY) or None
@@ -49,11 +54,13 @@ def open_invoice(number: str) -> None:
 
 
 def close_invoice(view_period: ViewPeriod | None = None) -> None:
-    """Wraca do zakładki, z której otwarto Fakturę; z ``view_period`` do Przeglądu
-    w tym Okresie widoku („pokaż ten okres w Przeglądzie”)."""
+    """Wraca do zakładki albo strony „Dane”, z której otwarto Fakturę; z ``view_period`` do
+    Przeglądu w tym Okresie widoku („pokaż ten okres w Przeglądzie”)."""
     if INVOICE_QUERY_KEY in st.query_params:
         del st.query_params[INVOICE_QUERY_KEY]
     if view_period is not None:
+        st.session_state.pop(DATA_PAGE, None)
+        close_year_summary()
         st.query_params[VIEW_PERIOD_QUERY_KEY] = view_period.to_query()
         open_tab(None)
 

@@ -20,6 +20,7 @@ from pv_app.domain.metering_point import MeteringPoint
 from pv_app.domain.view_period import month_index, month_label
 from pv_app.features import formatting as fmt
 from pv_app.features.base import FeatureContext
+from pv_app.features.clickable_rows import ROW_CLICK, take_clicked_row
 from pv_app.features.elicznik_comparison.analysis import (
     THRESHOLD_PERCENT,
     ElicznikComparison,
@@ -33,12 +34,17 @@ from pv_app.features.invoice_timeline.analysis import (
     invoice_timeline,
 )
 from pv_app.features.invoice_timeline.chart import timeline_figure
-from pv_app.features.navigation import METERING_POINT_QUERY_KEY, forget_view, open_invoice
+from pv_app.features.navigation import (
+    DATA_PAGE,
+    METERING_POINT_QUERY_KEY,
+    forget_view,
+    open_invoice,
+)
 from pv_app.storage.archive import FileArchive
 from pv_app.storage.repository import FOLDER_IMPORT_LIMIT, FolderImport, FolderImportOutcome
 
-DATA_PAGE = "data_page"
-"""Klucz ``st.session_state``: strona „Dane” jest otwarta."""
+__all__ = ["DATA_PAGE", "close_data_page", "render_data_page"]
+
 _TIMELINE_KEY = "data_timeline"
 _INVOICE_LIST_KEY = "data_invoice_list"
 _FOLDER_IMPORTS_KEY = "data_folder_imports"
@@ -54,7 +60,10 @@ def close_data_page() -> None:
 
 
 def _open(number: str) -> None:
+    """Otwiera Fakturę nad stroną „Dane”: pytania i komunikaty strony znikają, a „Wróć”
+    z Faktury wraca na nią."""
     close_data_page()
+    st.session_state[DATA_PAGE] = True
     open_invoice(number)
 
 
@@ -67,10 +76,9 @@ def _open_from_timeline() -> None:
 
 
 def _open_from_list(numbers: list[str]) -> None:
-    rows = st.session_state[_INVOICE_LIST_KEY].selection.rows
-    del st.session_state[_INVOICE_LIST_KEY]
-    if rows:
-        _open(numbers[rows[0]])
+    row = take_clicked_row(_INVOICE_LIST_KEY)
+    if row is not None:
+        _open(numbers[row])
 
 
 def render_data_page(context: FeatureContext, archive: FileArchive) -> None:
@@ -174,7 +182,7 @@ def _render_invoices(
         hide_index=True,
         key=_INVOICE_LIST_KEY,
         on_select=partial(_open_from_list, numbers),
-        selection_mode="single-row",
+        selection_mode=ROW_CLICK,
     )
     st.caption("Kliknij wiersz, żeby otworzyć Fakturę po ludzku.")
 
@@ -353,16 +361,14 @@ def _opens_invoice(entry: FolderImport, context: FeatureContext) -> bool:
 def _open_from_folder_imports(targets: list[tuple[str, str] | None]) -> None:
     """Zaimportowana Faktura otwiera się w widoku Faktury swojego PPE (też innego niż
     oglądany: folder jest wspólny dla wszystkich PPE)."""
-    rows = st.session_state[_FOLDER_IMPORTS_KEY].selection.rows
-    del st.session_state[_FOLDER_IMPORTS_KEY]
-    target = targets[rows[0]] if rows else None
+    row = take_clicked_row(_FOLDER_IMPORTS_KEY)
+    target = targets[row] if row is not None else None
     if target is None:
         return
     slug, number = target
-    close_data_page()
     forget_view()
     st.query_params[METERING_POINT_QUERY_KEY] = slug
-    open_invoice(number)
+    _open(number)
 
 
 def _render_folder_imports(context: FeatureContext) -> None:
@@ -391,7 +397,7 @@ def _render_folder_imports(context: FeatureContext) -> None:
         },
         key=_FOLDER_IMPORTS_KEY,
         on_select=partial(_open_from_folder_imports, targets),
-        selection_mode="single-row",
+        selection_mode=ROW_CLICK,
     )
     st.caption(
         f"Ostatnie {FOLDER_IMPORT_LIMIT} plików wziętych z Folderu do importu, dla "
@@ -405,9 +411,10 @@ def _render_rebuild(context: FeatureContext, archive: FileArchive) -> None:
     st.subheader("Przebudowa bazy")
     st.write(
         "Odczytuje od nowa wszystkie pliki z archiwum (Faktury, Noty obciążeniowe, Raporty "
-        "wartości godzinowych) wszystkich punktów poboru, np. po poprawce odczytu Faktur. "
-        "Punkty poboru i ich ustawienia zostają. Plik, którego nie uda się odczytać, zostaje "
-        "w archiwum i wraca przy kolejnej przebudowie."
+        "wartości godzinowych, Eksporty eLicznika) wszystkich punktów poboru, np. po "
+        "poprawce odczytu Faktur. Punkty poboru i ich ustawienia zostają. Plik, którego nie uda "
+        "się odczytać, zostaje w archiwum i wraca przy kolejnej przebudowie; tylko Eksport "
+        "eLicznika trzeba wtedy wgrać ponownie, bo sam nie podaje punktu poboru."
     )
     if st.button("Przebuduj bazę z archiwum…"):
         st.session_state[_CONFIRM_REBUILD] = True

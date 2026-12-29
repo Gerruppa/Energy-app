@@ -65,7 +65,8 @@ def _render_form(repository: Repository, point: MeteringPoint) -> None:
         charges_car = st.checkbox(
             "Ładuję tu auto",
             value=point.charges_car,
-            help="Włącza zakładkę Auto z kosztem Ładowań w tym punkcie poboru.",
+            help="Zakładka Auto z kosztem Ładowań jest w przygotowaniu. Gdy będzie gotowa, pojawi "
+            "się w punktach poboru z tym zaznaczeniem.",
             key=_key("charges_car", point),
         )
         submitted = st.form_submit_button("Zapisz", type="primary")
@@ -108,9 +109,11 @@ def _render_tabs(repository: Repository, point: MeteringPoint) -> None:
             "albo dzienny, albo Raport wartości godzinowych xlsx) na stronie „Wgraj pliki”."
         )
     if shows_car(repository, point):
-        notes.append("Auto (w przygotowaniu): ładowanie auta jest włączone.")
+        notes.append("Auto (w przygotowaniu): pojawi się, gdy będzie gotowa.")
     else:
-        notes.append("Auto (w przygotowaniu) pojawi się po zaznaczeniu „Ładuję tu auto”.")
+        notes.append(
+            "Auto (w przygotowaniu): gdy będzie gotowa, pojawi się po zaznaczeniu „Ładuję tu auto”."
+        )
     for note in notes:
         st.markdown(f"- {note}")
 
@@ -119,7 +122,7 @@ def _render_delete(repository: Repository, archive: FileArchive, point: Metering
     with st.expander("Usuń punkt poboru"):
         st.write(
             f"Usuwa punkt poboru {point.name} z tej kopii aplikacji razem z jego Fakturami, "
-            "Notami obciążeniowymi, Profilem godzinowym i plikami w archiwum. Tego nie da się "
+            "Notami obciążeniowymi, danymi z eLicznika i plikami w archiwum. Tego nie da się "
             "cofnąć; żeby go przywrócić, trzeba dodać punkt poboru i wgrać pliki ponownie. Inne "
             "punkty poboru zostają."
         )
