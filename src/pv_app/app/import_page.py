@@ -46,21 +46,22 @@ _CONFIRM_LEAVE = "import_confirm_leave"
 
 def render_import_page(repository: Repository, archive: FileArchive, import_folder: Path) -> None:
     st.title("Wgraj pliki")
+    _render_leave_question()
     if (added := st.session_state.get(ADDED_METERING_POINT)) is not None:
         st.success(
             f"Dodano punkt poboru {added} z jego pierwszą Fakturą. Wgraj teraz pozostałe "
-            "Faktury (możesz zaznaczyć wiele PDF-ów naraz), żeby zobaczyć pełną historię; "
-            "potem wróć do dashboardu."
+            "Faktury (możesz zaznaczyć wiele PDF-ów naraz), żeby zobaczyć pełną historię, "
+            "a potem wróć do widoku głównego."
         )
     if (existing := st.session_state.get(EXISTING_METERING_POINT)) is not None:
         st.info(
-            f"Punkt poboru {existing} już był w aplikacji; jego Faktury z paczki dodano do "
-            "niego, a jego nazwa i ustawienia się nie zmieniły."
+            f"Punkt poboru {existing} był już w aplikacji. Dodano do niego Faktury z tej "
+            "paczki, a jego nazwa i ustawienia się nie zmieniły."
         )
     st.write(
-        "Wybierz jeden lub wiele PDF-ów Faktur Tauron (także korygujących) i Not "
-        "obciążeniowych, Raport wartości godzinowych (xlsx) od Tauron Dystrybucji albo "
-        "Eksport eLicznika (CSV, godzinowy albo dzienny). Pliki i dokumenty, które już są "
+        "Wybierz jeden lub więcej plików: Faktury Tauron (także korygujące) i Noty "
+        "obciążeniowe w PDF-ie, Raporty wartości godzinowych (xlsx) od Tauron Dystrybucji "
+        "albo Eksporty eLicznika (CSV, godzinowe albo dzienne). Pliki i dokumenty, które już są "
         "w aplikacji, zostaną pominięte; godziny i dni, które już są w aplikacji, dostaną "
         "wartości z nowszego pliku."
     )
@@ -96,23 +97,30 @@ def render_import_page(repository: Repository, archive: FileArchive, import_fold
     summary = st.session_state.get(IMPORT_SUMMARY)
     if summary is not None:
         render_summary(summary, points)
-    waiting = summary.waiting_file_count if summary is not None else 0
-    if st.session_state.get(_CONFIRM_LEAVE) and waiting:
-        st.warning(
-            "Faktury czekające na nowy punkt poboru nie są zapisane. Po wyjściu trzeba będzie "
-            f"wgrać je ponownie (plików do ponownego wgrania: {waiting})."
-        )
-        leave, stay = st.columns(2)
-        if leave.button("Wyjdź bez dodawania punktu poboru", type="primary"):
-            _leave()
-        if stay.button("Zostań"):
-            st.session_state.pop(_CONFIRM_LEAVE, None)
-            st.rerun()
-    elif st.button("Wróć do dashboardu"):
-        if waiting:
-            st.session_state[_CONFIRM_LEAVE] = True
-            st.rerun()
-        _leave()
+
+
+def _waiting_file_count() -> int:
+    """Pliki z ostatniej paczki, które czekają na dodanie nowego PPE."""
+    summary: ImportSummary | None = st.session_state.get(IMPORT_SUMMARY)
+    return summary.waiting_file_count if summary is not None else 0
+
+
+def _render_leave_question() -> None:
+    """Pytanie na górze strony, gdy użytkownik wychodzi, a Faktury czekają na nowy PPE."""
+    waiting = _waiting_file_count()
+    if not st.session_state.get(_CONFIRM_LEAVE) or not waiting:
+        return
+    st.warning(
+        "Faktury czekające na nowy punkt poboru nie są zapisane. Po wyjściu trzeba będzie "
+        f"wgrać je ponownie (plików do ponownego wgrania: {waiting})."
+    )
+    leave, stay = st.columns(2)
+    if leave.button("Wyjdź bez dodawania punktu poboru", type="primary"):
+        close_import_page()
+        st.rerun()
+    if stay.button("Zostań"):
+        st.session_state.pop(_CONFIRM_LEAVE, None)
+        st.rerun()
 
 
 def _start_new_summary(summary: ImportSummary) -> None:
@@ -137,8 +145,8 @@ def _render_waiting_exports(
         st.info(_NO_METERING_POINT_FOR_EXPORT)
         return
     st.write(
-        "Eksport eLicznika nie podaje punktu poboru, a z danych w aplikacji nie wynika, czyj "
-        "jest. Wybierz punkt poboru i zaimportuj plik."
+        "Eksport eLicznika nie podaje punktu poboru, a z danych w aplikacji nie wynika, "
+        "którego dotyczy. Wybierz punkt poboru i zaimportuj plik."
     )
     default = _default_index(repository, points)
     for path in exports:
@@ -167,7 +175,7 @@ def _metering_point_select(
         index=default,
         format_func=names.__getitem__,
         key=key,
-        help="Eksport eLicznika nie podaje numeru punktu poboru: wybierz, czyje to dane.",
+        help="Eksport eLicznika nie podaje numeru punktu poboru: wybierz, którego dotyczą dane.",
     )
     return ppe_number
 
@@ -206,7 +214,7 @@ def _choose_metering_points(
     }
 
 
-def _leave() -> None:
+def close_import_page() -> None:
     for key in (
         IMPORTING,
         IMPORT_SUMMARY,
@@ -215,7 +223,16 @@ def _leave() -> None:
         _CONFIRM_LEAVE,
     ):
         st.session_state.pop(key, None)
-    st.rerun()
+
+
+def leave_import_page() -> bool:
+    """Zamyka stronę importu; ``False``, gdy Faktury czekają na nowy PPE: strona zostaje
+    otwarta i pyta, czy na pewno wyjść."""
+    if st.session_state.get(IMPORTING) and _waiting_file_count():
+        st.session_state[_CONFIRM_LEAVE] = True
+        return False
+    close_import_page()
+    return True
 
 
 def render_summary(summary: ImportSummary, points: Sequence[MeteringPoint] = ()) -> None:

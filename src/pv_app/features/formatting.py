@@ -9,6 +9,7 @@ from pv_app.domain.view_period import calendar_month, month_label
 __all__ = [
     "BASIS_BADGES",
     "day",
+    "days",
     "decimal_pl",
     "during",
     "for_period",
@@ -29,6 +30,11 @@ BASIS_BADGES = {
 
 def day(value: date) -> str:
     return value.strftime("%d.%m.%Y")
+
+
+def days(count: int) -> str:
+    """„1 dzień”, „5 dni”."""
+    return "1 dzień" if count == 1 else f"{count} dni"
 
 
 def period(value: DateRange) -> str:

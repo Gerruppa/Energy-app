@@ -4,6 +4,9 @@ Chowa pasek boczny, nagłówek Streamlita i kontener nawigacji strony, drukuje A
 i bieli. Strona dokłada własne reguły (np. podział strony) w ``extra``.
 """
 
+HOME_BUTTON_KEY = "home-nav"
+"""Klucz ``st.container`` z przyciskiem powrotu do widoku głównego (``app/home_button.py``)."""
+
 
 def print_style(navigation_key: str, extra: str = "") -> str:
     """``<style>`` do ``st.html``; ``navigation_key`` to klucz ``st.container`` z przyciskami."""
@@ -13,7 +16,8 @@ def print_style(navigation_key: str, extra: str = "") -> str:
   @page {{ size: A4; margin: 10mm 12mm; }}
   html {{ font-size: 10px; }}
   [data-testid="stSidebar"], [data-testid="stHeader"], [data-testid="stToolbar"],
-  [data-testid="stDecoration"], [data-testid="stTooltipIcon"], .st-key-{navigation_key} {{
+  [data-testid="stDecoration"], [data-testid="stTooltipIcon"], .st-key-{navigation_key},
+  .st-key-{HOME_BUTTON_KEY} {{
     display: none !important;
   }}
   [data-testid="stMainBlockContainer"] {{ padding: 0 !important; max-width: none !important; }}

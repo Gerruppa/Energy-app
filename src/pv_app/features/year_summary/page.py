@@ -47,7 +47,7 @@ SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 TERMS = {
     "imported": (
-        "Prąd wzięty z sieci w roku, zmierzony licznikiem i rozliczony na Fakturach. Część "
+        "Prąd wzięty z sieci w ciągu roku, zmierzony licznikiem i rozliczony na Fakturach. Część "
         "z niego pokrył Magazyn energii (Opust)."
     ),
     "exported": (
@@ -58,7 +58,7 @@ TERMS = {
         "Suma Kosztów okresu z Faktur za rok: Wynik rozliczenia brutto minus Bonifikaty, także "
         "z Not obciążeniowych. Bez Prognoz i nadpłat."
     ),
-    "average_price": "Koszt roku podzielony przez Energię pobraną w roku.",
+    "average_price": "Koszt roku podzielony przez Energię pobraną w tym roku.",
 }
 STORE_FILL = "#f6d58e"
 """Jasny bursztyn (kolor Magazynu energii) z czarnym obrysem: czytelny w czerni i bieli."""
@@ -135,7 +135,7 @@ def _render_tiles(summary: YearSummary) -> None:
     ) -> str:
         before = value(earlier) if earlier is not None else None
         if before is None:
-            return "brak danych za rok wcześniej"
+            return "brak danych z poprzedniego roku"
         return (
             f"Rok wcześniej{same_months}: {earlier_mark}{show(before)}"
             f"{_change(value(current), before)}."
@@ -212,11 +212,11 @@ def _render_store(store: StoreYear) -> None:
         else ""
     )
     st.markdown(
-        f"Stan na start ({fmt.day(store.start_as_of)}) **{fmt.kwh(store.start_kwh)}** → "
+        f"Stan na początku ({fmt.day(store.start_as_of)}) **{fmt.kwh(store.start_kwh)}** → "
         f"przybyło (oddane × Współczynnik opustu) **+{fmt.kwh(store.credited_kwh)}** → "
         f"pokryło prąd pobrany z sieci **{_minus(store.discount_kwh)}** → "
         f"wygasło **{_minus(store.expired_kwh)}** → "
-        f"Stan na koniec ({fmt.day(store.end_as_of)}) **{fmt.kwh(store.end_kwh)}**{rounding}."
+        f"stan na koniec ({fmt.day(store.end_as_of)}) **{fmt.kwh(store.end_kwh)}**{rounding}."
     )
     st.markdown(
         f"Udział Sprzedawcy: {fmt.kwh(store.seller_share_kwh)} oddanej energii nie trafiło do "
@@ -307,7 +307,7 @@ def _for_print(figure: go.Figure) -> go.Figure:
 def _render_charts(summary: YearSummary, net_metering: bool) -> None:
     chart = summary.chart
     st.subheader(
-        "Energia miesięcznie: oddane w górę, pobrane w dół"
+        "Energia miesiąc po miesiącu: oddana w górę, pobrana w dół"
         if net_metering
         else "Energia pobrana z sieci miesięcznie"
     )
@@ -339,8 +339,8 @@ def _render_charts(summary: YearSummary, net_metering: bool) -> None:
             )
     st.caption(
         "Miesiąc z własną Fakturą to słupek; Faktura za kilka miesięcy to płaski blok na "
-        "wysokości średniej miesięcznej (Faktura podaje tylko sumę). Przerywany kontur: te same "
-        "Faktury rok wcześniej. „?” — miesiąc bez Faktury."
+        "wysokości średniej miesięcznej (Faktura podaje tylko sumę). Przerywany kontur: Faktury "
+        "za ten sam okres rok wcześniej. „?” — miesiąc bez Faktury."
     )
 
 
@@ -434,7 +434,9 @@ def _render_month_table(summary: YearSummary, net_metering: bool) -> None:
         + " |  |"
     )
     if earlier is None:
-        lines.append("| Rok wcześniej | brak danych za rok wcześniej |" + " |" * (len(header) - 2))
+        lines.append(
+            "| Rok wcześniej | brak danych z poprzedniego roku |" + " |" * (len(header) - 2)
+        )
     else:
         earlier_mark = "≈ " if earlier.approximate else ""
         same = "" if len(current.months) == 12 else " (te same miesiące)"
@@ -463,7 +465,7 @@ def _invoice_source(source: TimelinePeriod) -> str:
         else f"Faktura nr {source.number}"
     )
     replaced = (
-        f", zastąpiona Fakturą korygującą nr {source.superseded_by} (nie liczona)"
+        f", zastąpiona Fakturą korygującą nr {source.superseded_by} (nieliczona)"
         if source.superseded_by is not None
         else ""
     )
@@ -481,4 +483,4 @@ def _render_sources(summary: YearSummary) -> None:
     items = [_invoice_source(s) for s in summary.invoice_sources] + [
         _note_source(n) for n in summary.debit_notes
     ]
-    st.caption("Faktury i Noty obciążeniowe, z których złożono rok: " + "; ".join(items) + ".")
+    st.caption("Faktury i Noty obciążeniowe użyte w podsumowaniu: " + "; ".join(items) + ".")

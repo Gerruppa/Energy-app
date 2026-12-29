@@ -54,9 +54,9 @@ def store_figure(view: EnergyStoreView) -> go.Figure:
             y=[float(m.start_kwh) for m in invoices],
             mode="markers",
             marker={"color": "white", "size": 8, "line": {"color": SUN_INK, "width": 2}},
-            name="na start okresu",
+            name="na początku okresu",
             hovertext=[
-                f"Na start okresu {fmt.day(m.period.start)}: {fmt.kwh(m.start_kwh)}<br>"
+                f"Na początku okresu {fmt.day(m.period.start)}: {fmt.kwh(m.start_kwh)}<br>"
                 f"{fmt.source(m.start_source)}"
                 for m in invoices
             ],
@@ -97,7 +97,7 @@ def store_figure(view: EnergyStoreView) -> go.Figure:
                 hovertext=[
                     f"Wygasło {fmt.kwh(m.expired_kwh)} przed {fmt.day(m.period.start)}<br>"
                     f"Spadek ze stanu na koniec poprzedniej Faktury ({fmt.kwh(m.start_kwh)}) "
-                    f"do stanu na start ({fmt.kwh(m.end_kwh)}).<br>"
+                    f"do stanu na początku następnej ({fmt.kwh(m.end_kwh)}).<br>"
                     f"{fmt.source(m.start_source)} → {fmt.source(m.end_source)}"
                     for m in expiries
                 ],
@@ -120,7 +120,8 @@ def store_figure(view: EnergyStoreView) -> go.Figure:
             )
         )
     figure.update_yaxes(title_text="kWh", rangemode="tozero", gridcolor="#e6e6e6")
-    figure.update_xaxes(showgrid=False)
+    # Miesiące liczbami: Plotly podpisałby je po angielsku („Jan 2026”).
+    figure.update_xaxes(showgrid=False, tickformat="%m.%Y")
     return _layout(figure, 320)
 
 

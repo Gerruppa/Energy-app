@@ -41,6 +41,7 @@ from pv_app.features.overview.tiles import (
     OverpaymentSignal,
     balance,
     overpayment_signal,
+    with_debit_notes,
 )
 from pv_app.features.store_expiry import (
     ExpiryOutlook,
@@ -147,8 +148,8 @@ class StoreYear:
     def expired_sentence(self) -> str:
         """Wygaśnięcia w roku w kWh i w dniach Energii pobranej, jak w zakładce."""
         if not self.expiries:
-            return "W roku nic nie wygasło."
-        return f"Wygasło w roku: {fmt.kwh(self.expired_kwh)}" + _in_days(
+            return "W ciągu roku nic nie wygasło."
+        return f"Wygasło w ciągu roku: {fmt.kwh(self.expired_kwh)}" + _in_days(
             [e.days for e in self.expiries], {e.month for e in self.expiries}
         )
 
@@ -245,11 +246,9 @@ class YearSummary:
         """Saldo na koniec roku jednym zdaniem i Rosnąca nadpłata, gdy występuje."""
         result = self.balance
         if result is None:
-            return "Saldo na koniec roku: brak Faktury zakończonej do końca roku."
+            return "Saldo na koniec roku: brak Faktury za okres zakończony do końca roku."
         invoice = f"Faktury nr {result.invoice_number}"
-        notes = (
-            f" z Notą obciążeniową {', '.join(result.debit_notes)}" if result.debit_notes else ""
-        )
+        notes = f" {with_debit_notes(result)}" if result.debit_notes else ""
         amount = fmt.zl(abs(result.amount))
         if not result.from_account:
             what = "do zwrotu" if result.overpaid else "do zapłaty"
@@ -313,9 +312,9 @@ class YearSummary:
         store = self.energy_store
         if store is not None:
             sentences.append(
-                f"Z Magazynu energii wygasło w roku {fmt.kwh(store.expired_kwh)}."
+                f"Z Magazynu energii wygasło w ciągu roku {fmt.kwh(store.expired_kwh)}."
                 if store.expired_kwh
-                else "Z Magazynu energii nic w roku nie wygasło."
+                else "Z Magazynu energii nic nie wygasło w ciągu roku."
             )
         return tuple(sentences)
 
@@ -374,7 +373,7 @@ def _change_sentence(
     przybliżona (≈), gdy którakolwiek z wartości jest."""
     value = f"{start} {mark}{show(current)}"
     if earlier is None:
-        return f"{value}; za rok wcześniej brak danych do porównania."
+        return f"{value}; brak danych z poprzedniego roku do porównania."
     year_earlier = "rok wcześniej" + ("" if whole_year else " w tych samych miesiącach")
     if earlier == 0:
         return f"{value}, a {year_earlier} {earlier_mark}{show(earlier)}."

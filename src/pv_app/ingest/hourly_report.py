@@ -106,7 +106,7 @@ def _text(value: object) -> str:
 
 def _number(value: object, what: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ParseError(f"{TITLE}: nieczytelna {what} {value!r}.")
+        raise ParseError(f"{TITLE}: nieczytelna {what} „{value}”.")
     return float(value)
 
 

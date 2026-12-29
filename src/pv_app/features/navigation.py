@@ -76,6 +76,14 @@ def close_year_summary(view_period: ViewPeriod | None = None) -> None:
         open_tab(None)
 
 
+def open_main_view() -> None:
+    """Otwiera Przegląd oglądanego PPE: usuwa z adresu Fakturę, Podsumowanie roku i zakładkę,
+    a Okres widoku zostawia."""
+    close_invoice()
+    close_year_summary()
+    open_tab(None)
+
+
 def forget_view(*, metering_point: bool = False) -> None:
     """Usuwa z adresu Okres widoku, zakładkę, otwartą Fakturę i Podsumowanie roku (dotyczą
     jednego PPE), z ``metering_point`` także sam PPE."""

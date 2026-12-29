@@ -65,7 +65,7 @@ Przycisk **Wgraj pliki** w pasku bocznym. Można wybrać wiele plików naraz, z 
 
 | Plik | Skąd | Co daje |
 |---|---|---|
-| Faktura rozliczeniowa Tauron (PDF) | e-mail od Tauronu albo eBOK Tauron | kwoty, kWh pobrane i oddane, Magazyn energii, Saldo, harmonogram Prognoz |
+| Faktura rozliczeniowa Tauron (PDF) | e-mail od Taurona albo eBOK Tauron | kwoty, kWh pobrane i oddane, Magazyn energii, Saldo, harmonogram Prognoz |
 | Faktura korygująca (PDF) | jw. | zastępuje korygowaną Fakturę we wszystkich wyliczeniach |
 | Nota obciążeniowa (PDF) | jw. | zmienia Koszt okresu i Saldo (np. Bonifikaty) |
 | Raport wartości godzinowych (xlsx) | serwis eLicznik Tauron Dystrybucji, pobrany ręcznie | Profil godzinowy: pobrane i oddane w każdej godzinie |
@@ -104,6 +104,8 @@ Dane wchodzą wsadowo, np. co 1–4 tygodnie. Aplikacja przypomina sama:
 
 Każdy punkt poboru ma osobny widok i własny adres strony (np. `http://localhost:8501/?ppe=dom`), który można zapisać w zakładkach przeglądarki. Aplikacja nie sumuje ani nie porównuje różnych punktów poboru.
 
+Każdy inny widok (Wgraj pliki, Dane, Ustawienia, dodawanie punktu poboru, Faktura, Podsumowanie roku) ma na górze przycisk **Wróć do widoku głównego**. Otwiera on Przegląd oglądanego punktu poboru w tym samym Okresie widoku.
+
 ### Okres widoku
 
 Pod nazwą punktu poboru jest przełącznik: **Cały okres · Rok · Kwartał · Miesiąc** i strzałki ◀ ▶. Wybrany okres filtruje wszystkie zakładki i jest zapisany w adresie strony. Na start pokazuje się ostatni miesiąc objęty Fakturami w całości.
@@ -124,7 +126,7 @@ Zakładki pojawiają się zależnie od danych punktu poboru.
 - **Magazyn energii** (punkt z net-meteringiem)
   - stan na koniec Okresu widoku i porcje z datami Wygaśnięcia (porcja wygasa 12 miesięcy po okresie, w którym ją oddano);
   - co wygaśnie w ciągu 3 miesięcy, przeliczone na dni poboru domu: ✓ „zdąży się wykorzystać” albo ⚠ ile przepadnie;
-  - Udział Sprzedawcy, wykres stanu w czasie, tabela ruchu dla każdej Faktury (na start, przybyło ×0,8, pobrane, w tym z Magazynu, wygasło, na koniec).
+  - Udział Sprzedawcy, wykres stanu w czasie, tabela ruchu dla każdej Faktury (na początku, przybyło ×0,8, pobrane, w tym z Magazynu, wygasło, na koniec).
 - **Koszty i Faktury** (zawsze)
   - Koszt okresu i Cena średnia kWh z rokiem wcześniej;
   - wykres „Koszt miesięcznie”;

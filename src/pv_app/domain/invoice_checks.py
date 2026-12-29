@@ -50,7 +50,7 @@ def check_totals(invoice: Invoice) -> list[str]:
         expected_difference = summary.amount_due - correction.charged_amount_due
         if abs(expected_difference - correction.difference) > MONEY_TOLERANCE:
             problems.append(
-                f"Kwota korekty ({zl(correction.difference)}) nie jest różnicą do zapłaty "
+                f"Kwota korekty ({zl(correction.difference)}) nie jest różnicą kwot do zapłaty "
                 f"„należało policzyć” i „policzono” ({zl(expected_difference)})."
             )
 
@@ -61,7 +61,7 @@ def check_totals(invoice: Invoice) -> list[str]:
         if abs(expected_end - store.store_end_kwh) > ENERGY_BALANCE_TOLERANCE_KWH:
             problems.append(
                 "Bilans Magazynu energii się nie domyka: "
-                f"{kwh(store.store_start_kwh)} na start"
+                f"{kwh(store.store_start_kwh)} na początku"
                 f" + {kwh(store.exported_after_coefficient_kwh)} przyrostu"
                 f" − {kwh(invoice.discount_kwh)} Opustu = {kwh(expected_end)}, "
                 f"a Faktura podaje {kwh(store.store_end_kwh)} na koniec."

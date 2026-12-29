@@ -66,6 +66,10 @@ _Avoid_: miesiąc (gdy okres nie jest miesiącem kalendarzowym)
 Zakres dat wybrany do oglądania: cały okres, rok, kwartał albo miesiąc. Nie musi pokrywać się z Okresem rozliczeniowym żadnej Faktury.
 _Avoid_: okres (bez doprecyzowania, gdy chodzi o wybór w widoku)
 
+**Widok główny**:
+Przegląd wybranego PPE; przed dodaniem pierwszego PPE ekran powitalny. Wraca do niego przycisk „Wróć do widoku głównego” na górze każdego widoku, który go zastępuje.
+_Avoid_: dashboard (w tekstach na ekranie)
+
 **Rozkład na miesiące**:
 Podział Faktury na miesiące kalendarzowe: kWh i Składniki zmienne proporcjonalnie do dni, Składniki stałe po równo na miesiące okresu. Liczby Okresu widoku wycięte z dłuższej Faktury są oznaczone ≈; na wykresach taka Faktura to jeden blok ze średnią miesięczną.
 
@@ -165,7 +169,7 @@ _Avoid_: rabat, zniżka, zużyte (z Magazynu energii)
 ## Koszty
 
 **Koszt okresu**:
-Wynik rozliczenia brutto Faktury (sprzedaż + dystrybucja) pomniejszony o Bonifikaty: z samej Faktury (Faktura korygująca) i z Not obciążeniowych dotyczących tego Okresu rozliczeniowego. Faktura zastąpiona nie ma własnego Kosztu okresu w obliczeniach. Kwoty w dashboardzie są brutto.
+Wynik rozliczenia brutto Faktury (sprzedaż + dystrybucja) pomniejszony o Bonifikaty: z samej Faktury (Faktura korygująca) i z Not obciążeniowych dotyczących tego Okresu rozliczeniowego. Faktura zastąpiona nie ma własnego Kosztu okresu w obliczeniach. Kwoty w aplikacji są brutto.
 _Avoid_: do zapłaty, rachunek (to kwestie Salda, nie kosztu)
 
 **Cena średnia kWh**:

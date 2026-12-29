@@ -173,7 +173,7 @@ def test_wizard_ends_on_upload_page_asking_for_the_remaining_invoices(
     assert app.success[0].value.startswith("Dodano punkt poboru Dom z jego pierwszą Fakturą.")
     assert app.query_params["ppe"] == "dom"
 
-    next(b for b in app.button if b.label == "Wróć do dashboardu").click().run()
+    next(b for b in app.button if b.label == "Wróć do widoku głównego").click().run()
 
     assert "Dom" in app.title[0].value
     assert not app.success
@@ -197,7 +197,7 @@ def test_leaving_the_upload_page_with_waiting_invoices_asks_for_confirmation(
     app.session_state[IMPORT_SUMMARY] = _waiting_for_flat(tmp_path)
     app.run()
 
-    next(b for b in app.button if b.label == "Wróć do dashboardu").click().run()
+    next(b for b in app.button if b.label == "Wróć do widoku głównego").click().run()
 
     assert app.title[0].value == "Wgraj pliki"
     assert "plików do ponownego wgrania: 1" in app.warning[0].value
@@ -205,7 +205,7 @@ def test_leaving_the_upload_page_with_waiting_invoices_asks_for_confirmation(
     assert app.title[0].value == "Wgraj pliki"
     assert not app.warning
 
-    next(b for b in app.button if b.label == "Wróć do dashboardu").click().run()
+    next(b for b in app.button if b.label == "Wróć do widoku głównego").click().run()
     next(b for b in app.button if b.label == "Wyjdź bez dodawania punktu poboru").click().run()
 
     assert not app.exception
@@ -228,7 +228,7 @@ def test_wizard_for_a_metering_point_already_in_the_app_imports_into_it(
     assert not app.exception
     assert _saved() == [HOME, FLAT]
     assert app.title[0].value == "Wgraj pliki"
-    assert app.info[0].value.startswith("Punkt poboru Mieszkanie już był w aplikacji")
+    assert app.info[0].value.startswith("Punkt poboru Mieszkanie był już w aplikacji")
     assert not [b for b in app.button if b.label == "Dodaj punkt poboru"]
     repo = SqliteRepository(database_path())
     assert [i.number for i in repo.list_invoices(FLAT.ppe_number)] == ["E/TM3/BN000002/0002/26"]

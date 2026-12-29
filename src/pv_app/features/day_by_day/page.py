@@ -31,7 +31,7 @@ BALANCING_HELP = (
 DAYS_CHART_KEY = "day_by_day_days"
 SELECTED_DAY_KEY = "day_by_day_selected"
 """Klucz ``st.session_state``: kliknięty dzień; poza Okresem widoku pokazany jest dzień domyślny."""
-SOURCE_NOTE = "Z eLicznika Tauron Dystrybucji (eksport albo Raport wartości godzinowych)."
+SOURCE_NOTE = "Źródło: eLicznik Tauron Dystrybucji (eksport albo Raport wartości godzinowych)."
 
 
 class DayByDayFeature:
@@ -78,7 +78,7 @@ def _render_days(view: DayByDay, shown: Sequence[Series], label: str) -> date | 
     st.subheader(
         f"Dzień po dniu: {label}",
         help=" i ".join(f"**{s.label}** ({s.direction})" for s in shown)
-        + f" każdego dnia. {BALANCING_HELP} Kreskowany słupek: brak pełnych danych tego dnia "
+        + f" każdego dnia. {BALANCING_HELP} Kreskowany słupek: brak pełnych danych z tego dnia "
         "(ani pełnej doby godzin, ani Sumy dziennej z eksportu).",
     )
     clicked = st.session_state.get(SELECTED_DAY_KEY)
@@ -112,11 +112,11 @@ def _render_day(day: Day, shown: Sequence[Series]) -> None:
     if not day.hours:
         st.subheader(f"Dzień: {fmt.day(day.day)}")
         if day.total is None:
-            st.info("Brak danych z eLicznika tego dnia.")
+            st.info("Brak danych z eLicznika z tego dnia.")
             return
         st.caption(" · ".join(amounts(shown, day, 1)))
         st.info(
-            "Godzin tego dnia brak: wgrano Sumę dzienną z dziennego eksportu eLicznika. "
+            "Brak godzin z tego dnia: wgrano Sumę dzienną z dziennego eksportu eLicznika. "
             "Godziny pokaże godzinowy eksport albo Raport wartości godzinowych."
         )
         return

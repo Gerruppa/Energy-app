@@ -250,7 +250,7 @@ def test_energy_store_tab_and_overview_tile_show_state_from_invoice(app: AppTest
     movements = store.dataframe[0].value
     assert list(movements.columns[:7]) == [
         "Okres",
-        "Na start",
+        "Na początku",
         "+ przybyło (×0,8)",
         "Pobrane z sieci",
         "− w tym z Magazynu",
@@ -382,7 +382,7 @@ def test_year_summary_in_page_address_shows_summary_instead_of_tabs(app: AppTest
     ]
     assert app.metric[0].value == "1 000 kWh"
     captions = " ".join(c.value for c in app.caption)
-    assert "brak danych za rok wcześniej" in captions
+    assert "brak danych z poprzedniego roku" in captions
     assert "Dane z Faktur do 31.10.2026" in " ".join(m.value for m in app.markdown)
 
 
@@ -395,7 +395,7 @@ def test_year_summary_has_energy_store_balance_of_the_year(app: AppTest) -> None
     assert not app.exception
     assert "Magazyn energii w roku" in [h.value for h in app.subheader]
     text = " ".join(m.value for m in app.markdown)
-    assert "Stan na start" in text and "Stan na koniec" in text
+    assert "Stan na początku" in text and "stan na koniec" in text
     assert "Udział Sprzedawcy" in text
     assert "Szacunek od stanu na 31.10.2026" in text
 
@@ -408,7 +408,7 @@ def test_year_summary_first_page_has_lead_sentences_balance_and_cost_groups(app:
 
     assert not app.exception
     text = " ".join(m.value for m in app.markdown)
-    assert "Pobraliście z sieci 1 000 kWh; za rok wcześniej brak danych do porównania." in text
+    assert "Pobraliście z sieci 1 000 kWh; brak danych z poprzedniego roku do porównania." in text
     assert "Saldo na koniec roku:" in text
     assert "Za co płacicie" in [h.value for h in app.subheader]
     groups = next(m.value for m in app.markdown if "| Grupa |" in m.value)
@@ -432,7 +432,7 @@ def test_year_summary_second_page_has_charts_month_table_and_sources(app: AppTes
     assert "| **Razem (10 mies.)** | **1 000 kWh** |" in table
     assert "Rok wcześniej" in table
     captions = " ".join(c.value for c in app.caption)
-    assert "Faktury i Noty obciążeniowe, z których złożono rok" in captions
+    assert "Faktury i Noty obciążeniowe użyte w podsumowaniu" in captions
 
 
 def test_year_summary_without_net_metering_has_no_exported_energy_tile(app: AppTest) -> None:
@@ -617,7 +617,7 @@ def test_clicked_day_with_daily_total_alone_shows_its_totals_and_a_note(app: App
         "Oddane do sieci: 6,0 kWh" in c.value and "Pobrane z sieci: 12,5 kWh" in c.value
         for c in day_by_day.caption
     )
-    assert any("Godzin tego dnia brak" in i.value for i in day_by_day.info)
+    assert any("Brak godzin z tego dnia" in i.value for i in day_by_day.info)
 
 
 def test_view_period_with_daily_totals_alone_has_no_typical_day(app: AppTest) -> None:
@@ -948,7 +948,7 @@ def test_invoice_of_new_metering_point_in_import_folder_leads_to_wizard(
     assert app.title[0].value == "Dodaj punkt poboru"
     assert app.subheader[0].value == "Czy to ten punkt poboru?"
     app.text_input[0].set_value("Mieszkanie")
-    app.button[0].click().run()  # Zapisz punkt poboru
+    next(b for b in app.button if b.label == "Zapisz punkt poboru").click().run()
 
     assert not app.exception
     assert app.title[0].value.endswith("Mieszkanie")

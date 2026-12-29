@@ -50,7 +50,7 @@ class EnergyStoreFeature:
         st.subheader("Magazyn energii w czasie", help=ESTIMATE_HELP)
         st.plotly_chart(store_figure(view), config={"displayModeBar": False})
         st.caption(
-            "Stan znamy tylko z Faktur: na start i na koniec każdego okresu. Kropkowana linia "
+            "Stan znamy tylko z Faktur: na początku i na koniec każdego okresu. Kropkowana linia "
             "między nimi oznacza, że przebieg w trakcie okresu jest nieznany. Czerwone słupki "
             "to porcje, które wygasną, jeśli ich nie odbierzecie (szacunek)."
         )
@@ -67,7 +67,9 @@ def _render_state(view: EnergyStoreView, state: StoreState) -> None:
         fmt.kwh(state.expiring_kwh),
         help=ESTIMATE_HELP,
     )
-    expiring.caption(f"szacunek: porcje, które wygasną w {EXPIRING_SOON_MONTHS} miesiące od stanu")
+    expiring.caption(
+        f"szacunek: porcje, które wygasną w ciągu {EXPIRING_SOON_MONTHS} miesięcy od dnia stanu"
+    )
     seller.metric(
         "Udział Sprzedawcy",
         fmt.kwh(view.seller_share_kwh),
@@ -100,9 +102,9 @@ def _portion_text(portion: Portion, state: StoreState) -> str:
 def _render_movements(view: EnergyStoreView, period_label: str) -> None:
     st.subheader(
         "Ruch w Magazynie energii, Faktura po Fakturze",
-        help="W każdym wierszu: na start + przybyło − w tym z Magazynu − wygasło = na koniec, "
+        help="W każdym wierszu: na początku + przybyło − w tym z Magazynu − wygasło = na koniec, "
         f"z dokładnością do zaokrąglenia Taurona. {ROUNDING_HELP} Wygaśnięcie widać jako "
-        "spadek stanu na start Faktury poniżej stanu na koniec poprzedniej Faktury (większy niż "
+        "spadek stanu na początku Faktury poniżej stanu na koniec poprzedniej Faktury (większy niż "
         f"{fmt.kwh(ENERGY_BALANCE_TOLERANCE_KWH)}); Faktura "
         "nie podaje go wprost.",
     )
@@ -118,10 +120,10 @@ def _render_movements(view: EnergyStoreView, period_label: str) -> None:
         selection_mode="single-row",
     )
     st.caption(
-        "Kliknij wiersz, żeby otworzyć Fakturę po ludzku. Stany na start i na koniec są "
+        "Kliknij wiersz, żeby otworzyć Fakturę po ludzku. Stany na początku i na koniec są "
         "z Faktur. „W tym z Magazynu” to część prądu pobranego z sieci pokryta z Magazynu "
         "energii (na Fakturze: Opust): pobrane z sieci minus kWh, za które Faktura liczy "
-        "cenę energii. Wygasło: stan na koniec poprzedniej Faktury minus stan na start "
+        "cenę energii. Wygasło: stan na koniec poprzedniej Faktury minus stan na początku "
         "następnej." + (f" {ROUNDING_HELP}" if rounding else "")
     )
 
@@ -141,7 +143,7 @@ def _movement_entry(movement: StoreMovement, rounding: bool) -> dict[str, object
     coefficient = fmt.decimal_pl(movement.discount_coefficient)
     entry: dict[str, object] = {
         "Okres": label,
-        "Na start": fmt.kwh(movement.start_kwh),
+        "Na początku": fmt.kwh(movement.start_kwh),
         f"+ przybyło (×{coefficient})": change("+", movement.credited_kwh),
         "Pobrane z sieci": change("", movement.imported_kwh),
         "− w tym z Magazynu": change("−", movement.discount_kwh),

@@ -68,7 +68,7 @@ GROUP_TEXTS = {
         "",
     ),
     CostGroup.UNRECOGNIZED: (
-        "Pozycje, których nazwy aplikacja nie zna. Sprawdźcie je w oryginale PDF.",
+        "Pozycje, których nazwy aplikacja nie zna. Sprawdźcie je w oryginalnym PDF-ie.",
         "",
     ),
 }

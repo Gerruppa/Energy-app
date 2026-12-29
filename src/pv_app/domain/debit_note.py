@@ -63,7 +63,7 @@ def check_debit_note(note: DebitNote) -> list[str]:
     should_have = sum((item.should_have_charged for item in note.items), Decimal(0))
     if abs(charged - should_have - note.amount_due) > MONEY_TOLERANCE:
         return [
-            f"Do zapłaty ({zl(note.amount_due)}) nie jest różnicą bonifikaty "
+            f"Do zapłaty ({zl(note.amount_due)}) nie jest różnicą kwot "
             f"„policzono” ({zl(charged)}) i „należało policzyć” ({zl(should_have)})."
         ]
     return []
